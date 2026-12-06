@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "adrino.metro"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.metrotile.kxqvmr"
+    applicationId = "adrino.launcher.metro"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -29,7 +29,7 @@ android {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
+      keyAlias = "adrino"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {

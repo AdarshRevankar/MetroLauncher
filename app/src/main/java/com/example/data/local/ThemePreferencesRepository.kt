@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.MetroAccents
+import com.example.model.MetroThemeMode
 import com.example.model.ThemePreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,6 +20,7 @@ private val Context.metroPrefsDataStore: DataStore<Preferences> by preferencesDa
 class ThemePreferencesRepository(private val context: Context) {
   private object Keys {
     val IS_DARK_MODE = booleanPreferencesKey("is_dark_mode")
+    val THEME_MODE = stringPreferencesKey("theme_mode")
     val ACCENT_COLOR_HEX = longPreferencesKey("accent_color_hex")
     val TILE_GAP_DP = intPreferencesKey("tile_gap_dp")
     val SHOW_SMALL_LABELS = booleanPreferencesKey("show_small_labels")
@@ -26,8 +29,17 @@ class ThemePreferencesRepository(private val context: Context) {
   }
 
   val preferences: Flow<ThemePreferences> = context.metroPrefsDataStore.data.map { prefs ->
+    val storedMode = prefs[Keys.THEME_MODE]?.let { raw ->
+      runCatching { MetroThemeMode.valueOf(raw) }.getOrNull()
+    }
+    val resolvedMode = storedMode ?: if (prefs[Keys.IS_DARK_MODE] == false) {
+      MetroThemeMode.LIGHT
+    } else {
+      MetroThemeMode.DARK
+    }
+
     ThemePreferences(
-      isDarkMode = prefs[Keys.IS_DARK_MODE] ?: true,
+      themeMode = resolvedMode,
       accentColorHex = prefs[Keys.ACCENT_COLOR_HEX] ?: MetroAccents.defaultAccent.hex,
       tileGapDp = prefs[Keys.TILE_GAP_DP] ?: 8,
       showSmallTileLabels = prefs[Keys.SHOW_SMALL_LABELS] ?: false,
@@ -36,8 +48,11 @@ class ThemePreferencesRepository(private val context: Context) {
     )
   }
 
-  suspend fun setDarkMode(isDark: Boolean) {
-    context.metroPrefsDataStore.edit { it[Keys.IS_DARK_MODE] = isDark }
+  suspend fun setThemeMode(mode: MetroThemeMode) {
+    context.metroPrefsDataStore.edit {
+      it[Keys.THEME_MODE] = mode.name
+      it[Keys.IS_DARK_MODE] = mode != MetroThemeMode.LIGHT
+    }
   }
 
   suspend fun setAccentColor(hex: Long) {

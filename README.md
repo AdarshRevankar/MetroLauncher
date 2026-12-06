@@ -1,68 +1,36 @@
 # MetroTile
 
-**MetroTile** is a Windows Phone 8.1–inspired Metro launcher for Android built with Kotlin and Jetpack Compose. It pairs an OLED pitch-black Start Screen mosaic of customizable square and rectangular Live Tiles with real-time system updates, tactile 3D tilt and flip animations, and an alphabetical All Apps panorama drawer.
+**MetroTile** brings the clean, expressive feel of Windows Phone 8.1 to your Android home screen. Arrange your favorite apps in crisp square and rectangular tiles, see live updates right on your Start screen, and customize every detail to match your style.
 
 ---
 
-## Key Features
+## What You Can Do
 
-### Start Screen & 4-Column Metro Grid
-- **Square & Rectangular Live Tiles**: Supports **Small (`1×1`)**, **Medium (`2×2`)**, and **Wide (`4×2`)** tile dimensions packed automatically by `MetroGridLayoutEngine` into a responsive 4-column grid.
-- **Authentic Metro Animations**:
-  - **3D Press Tilt**: Pressing any tile tilts it along the touch axis in 3D perspective before springing back on release.
-  - **Live 3D Flip & Slide**: Supported tiles perform smooth X-axis 3D flips and vertical slide/crossfade transitions.
-  - **Edit Mode Wobble**: Long-pressing a tile dims unselected tiles with a gentle wobble and highlights corner controls to resize, reorder, unpin, or customize.
+### Your Metro Start Screen
+- **Square & Rectangular Tiles**: Pin apps and live widgets in three classic sizes—**Small**, **Medium**, and **Wide**—that snap neatly together in a 4-column grid.
+- **Classic Windows Phone Motion**: Press any tile to feel it tilt smoothly under your finger, and watch tiles expand and zoom out to open apps just like Windows Phone.
+- **Customize Any Tile**: Long-press any tile to enter edit mode. From there you can resize it, move it around, unpin it, rename it, pick a custom color, switch between monochrome or full-color icons, and toggle live animations.
 
-### Real-Time Updating Live Tiles
-- **Live Gallery Tile**: Cycles and crossfades through curated scenic photography presets (`Glacial Sunrise`, `Northern Lights`, `Basalt Twilight`, `Amber Dunes`). Tapping opens a full-screen scenic photo pager with thumbnail navigation.
-- **Clock & Date Live Tile**: Real-time ticking clock (`hh:mm:ss AM/PM`) that flips smoothly to a bold day-of-week and calendar date face.
-- **Device Stats Live Tile**: Live telemetry using Android `BatteryManager` (charge level and charging status), `ConnectivityManager` (Wi-Fi / Cellular / Ethernet / Offline), and `StatFs` (free storage in GB and percent used).
-- **App Notification Badges & Live Tickers**: Uses `MetroNotificationListenerService` (when granted Android Notification Access) to show real-time unread counts and flip to show the latest notification title and preview text.
+### Live Tiles That Update in Real Time
+- **Live Photo Gallery**: Cycles through scenic landscapes with smooth slide and crossfade transitions. Tap the tile anytime to browse the full-screen photo viewer.
+- **Clock & Calendar**: Shows the ticking time and flips smoothly to reveal today's date and day of the week.
+- **Device Stats**: Keeps an eye on your battery level, charging state, active Wi-Fi or mobile connection, and available storage space.
+- **Live Notification Badges**: When Notification Access is enabled, pinned app tiles display real-time unread counts and flip to preview the latest notification message.
 
-### All Apps Drawer & Alphabetical Jump Grid
-- **Installed App Discovery**: Queries all launchable installed apps via Play-compliant `<queries>` declarations in `AndroidManifest.xml` and listens for package install/uninstall broadcasts.
-- **Alphabetical Directory & Jump Grid**: Groups apps under accent-colored letter headers (`#`, `a`–`z`). Tapping any letter header opens a full-screen Metro Jump Grid to jump directly to any section.
-- **Instant Search & Context Actions**: Filter apps by name in real time, or long-press / tap the menu icon on any app to pin it as Small, Medium, or Wide, unpin it, open App Info, or uninstall it.
+### Fast App Drawer & Jump Grid
+- **Swipe Left for All Apps**: Swipe from the Start screen—or tap the **all apps** arrow at the bottom—to browse all apps installed on your device in alphabetical order.
+- **Quick Letter Jump**: Tap any colored letter square (`a`, `b`, `c`…) to pop open the full-screen alphabet grid and jump straight to the section you want.
+- **Instant Search & Pinning**: Type to filter your apps right away, or long-press any app to pin it to Start in your preferred tile size, open its settings, or uninstall it.
 
-### Tile Customization & Theme Studio
-- **Per-Tile Inspector**: Rename tile labels, switch between `Small`, `Medium`, and `Wide`, override individual tile colors from 16 classic Metro accents, toggle monochrome vs. full-color app icons, and enable/disable live animations.
-- **Global Metro Settings**: Switch between **Pitch Black (`#000000`)** Dark Mode and **Metro Light (`#FFFFFF`)**, choose from 16 signature Windows Phone 8.1 accent swatches, adjust tile grid spacing (`tight`, `classic`, `open`), toggle labels on `1×1` tiles, enable Notification Access, or set MetroTile as the default Home screen.
-
----
-
-## Architecture & Tech Stack
-
-- **UI & Motion**: Jetpack Compose, Material Design 3 (`0.dp` Metro shapes), `HorizontalPager`, custom `graphicsLayer` 3D tilt/flip modifiers, and bundled `Open Sans` typography (`res/font/open_sans.ttf`).
-- **State Management**: MVVM with `LauncherViewModel` combining reactive Kotlin `StateFlow` streams via `collectAsStateWithLifecycle()`.
-- **Local Persistence**:
-  - **Room (`MetroDatabase`)**: Persists pinned tiles, grid ordering, dimensions, custom labels, per-tile accent overrides, and icon/live settings.
-  - **DataStore Preferences (`ThemePreferencesRepository`)**: Stores theme mode, global accent color, tile spacing, and small-tile label preferences.
-- **System Integrations**:
-  - `MainActivity` registered with both `CATEGORY_LAUNCHER` and `CATEGORY_HOME` (`launchMode="singleTask"`).
-  - `InstalledAppsRepository` (`PackageManager` + `ACTION_PACKAGE_ADDED`/`REMOVED`/`CHANGED` receiver).
-  - `SystemTelemetryRepository` (`BatteryManager`, `ConnectivityManager.NetworkCallback`, `StatFs`, `Calendar`).
-  - `MetroNotificationListenerService` (`NotificationListenerService`).
+### Three Theme Styles & 16 Accent Colors
+Open **theme & tiles** at the bottom of your Start screen to personalize the whole launcher:
+- **Dark**: Pure pitch-black background with bold, solid tiles.
+- **Light**: Clean white background with crisp dark lettering.
+- **Translucent (with Blur)**: Frosted, semi-transparent glass tiles floating over a soft blurred scenic backdrop.
+- **Accent Palette & Spacing**: Pick from 16 signature Windows Phone accent colors and adjust the spacing between tiles (`tight`, `classic`, or `open`).
 
 ---
 
-## Permissions
+## Setting MetroTile as Your Home Screen
 
-MetroTile follows least-privilege Android & Google Play guidelines:
-- `ACCESS_NETWORK_STATE` — reads active network transport (`Wi-Fi`, `Cellular`, `Ethernet`) for the Device Stats live tile.
-- `REQUEST_DELETE_PACKAGES` — supports launching the standard Android uninstall prompt from the All Apps action menu.
-- `<queries>` (`ACTION_MAIN` + `CATEGORY_LAUNCHER`) — lists launchable installed apps without requesting `QUERY_ALL_PACKAGES`.
-- `BIND_NOTIFICATION_LISTENER_SERVICE` *(optional, user-granted in Android Settings)* — enables real-time unread counts and notification previews on pinned app tiles.
-
----
-
-## Building & Running
-
-1. Open the project in Android Studio or run via Gradle:
-   ```bash
-   gradle :app:assembleDebug
-   ```
-2. Run unit tests for the 4-column tile packing engine:
-   ```bash
-   gradle :app:testDebugUnitTest --tests com.example.MetroGridLayoutEngineTest
-   ```
-3. To use MetroTile as your device Home screen, open **theme & tiles** at the bottom of the Start Screen and tap **default home launcher**.
+When you open MetroTile for the first time after installing, it will ask if you'd like to make it your default Home launcher so pressing your phone's Home button brings you right back to your Start screen. You can also turn this on—or enable **live notification badges**—anytime inside **theme & tiles**.

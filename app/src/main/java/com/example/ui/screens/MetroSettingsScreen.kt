@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.MetroAccents
+import com.example.model.MetroThemeMode
 import com.example.model.ThemePreferences
 import com.example.model.TileKind
 import com.example.model.TileSize
@@ -55,7 +56,7 @@ fun MetroSettingsScreen(
   preferences: ThemePreferences,
   isNotificationAccessEnabled: Boolean,
   isDefaultLauncher: Boolean,
-  onSetDarkMode: (Boolean) -> Unit,
+  onSetThemeMode: (MetroThemeMode) -> Unit,
   onSetAccentColor: (Long) -> Unit,
   onSetTileGapDp: (Int) -> Unit,
   onSetShowSmallLabels: (Boolean) -> Unit,
@@ -67,10 +68,16 @@ fun MetroSettingsScreen(
 ) {
   BackHandler(onBack = onClose)
 
+  val screenBg = if (preferences.themeMode == MetroThemeMode.TRANSLUCENT) {
+    Color(0xCC0A0C12)
+  } else {
+    MaterialTheme.colorScheme.background
+  }
+
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+      .background(screenBg)
       .statusBarsPadding()
       .navigationBarsPadding()
       .verticalScroll(rememberScrollState())
@@ -102,27 +109,32 @@ fun MetroSettingsScreen(
 
     Spacer(modifier = Modifier.height(20.dp))
 
-    // Theme Backdrop
-    SectionTitle("background")
+    // Theme Mode: Dark, Light, Translucent (with blur)
+    SectionTitle("theme & backdrop")
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      ThemeChoiceButton(
-        label = "pitch black",
-        selected = preferences.isDarkMode,
-        onClick = { onSetDarkMode(true) },
-        tag = "theme_dark_button",
-        modifier = Modifier.weight(1f),
-      )
-      ThemeChoiceButton(
-        label = "metro light",
-        selected = !preferences.isDarkMode,
-        onClick = { onSetDarkMode(false) },
-        tag = "theme_light_button",
-        modifier = Modifier.weight(1f),
-      )
+      MetroThemeMode.entries.forEach { mode ->
+        ThemeChoiceButton(
+          label = mode.label,
+          selected = preferences.themeMode == mode,
+          onClick = { onSetThemeMode(mode) },
+          tag = "theme_${mode.label}_button",
+          modifier = Modifier.weight(1f),
+        )
+      }
     }
+    Text(
+      text = when (preferences.themeMode) {
+        MetroThemeMode.DARK -> "Pitch black Metro dark canvas"
+        MetroThemeMode.LIGHT -> "Crisp white Metro light canvas"
+        MetroThemeMode.TRANSLUCENT -> "Frosted translucent tiles over blurred scenic backdrop"
+      },
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(top = 6.dp),
+    )
 
     Spacer(modifier = Modifier.height(22.dp))
 

@@ -1,14 +1,17 @@
 package com.example.data.system
 
+import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
 import com.example.model.InstalledApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -82,7 +85,12 @@ class InstalledAppsRepository(private val context: Context) {
     }
   }
 
-  fun launchApp(packageName: String, activityName: String?): Boolean {
+  fun launchApp(
+    packageName: String,
+    activityName: String?,
+    sourceView: View? = null,
+    launchBounds: Rect? = null,
+  ): Boolean {
     return runCatching {
       val intent = if (!activityName.isNullOrBlank()) {
         Intent(Intent.ACTION_MAIN).apply {
@@ -96,7 +104,18 @@ class InstalledAppsRepository(private val context: Context) {
         }
       }
       if (intent != null) {
-        context.startActivity(intent)
+        val optionsBundle = if (sourceView != null && launchBounds != null) {
+          ActivityOptions.makeClipRevealAnimation(
+            sourceView,
+            launchBounds.left,
+            launchBounds.top,
+            launchBounds.width().coerceAtLeast(1),
+            launchBounds.height().coerceAtLeast(1),
+          ).toBundle()
+        } else {
+          null
+        }
+        context.startActivity(intent, optionsBundle)
         true
       } else {
         false

@@ -46,10 +46,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -57,6 +61,8 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -109,9 +115,10 @@ fun MetroTileCard(
   liveFlipCycle: Int,
   globalAccentColor: Color,
   showSmallLabels: Boolean,
+  isTranslucentMode: Boolean,
   isEditMode: Boolean,
   isSelectedInEdit: Boolean,
-  onTap: () -> Unit,
+  onTap: (Rect) -> Unit,
   onLongPress: () -> Unit,
   onCycleSize: () -> Unit,
   onUnpin: () -> Unit,
@@ -120,15 +127,18 @@ fun MetroTileCard(
   onMoveLater: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val tileColor = tile.accentColorHex?.let { Color(it) } ?: globalAccentColor
-  val borderModifier = if (isSelectedInEdit) {
-    Modifier.border(2.dp, MetroPureWhite)
-  } else {
-    Modifier
+  val baseColor = tile.accentColorHex?.let { Color(it) } ?: globalAccentColor
+  val tileColor = if (isTranslucentMode) baseColor.copy(alpha = 0.62f) else baseColor
+  var tileBounds by remember { mutableStateOf(Rect.Zero) }
+  val borderModifier = when {
+    isSelectedInEdit -> Modifier.border(2.dp, MetroPureWhite)
+    isTranslucentMode -> Modifier.border(1.dp, MetroPureWhite.copy(alpha = 0.24f))
+    else -> Modifier
   }
 
   Box(
     modifier = modifier
+      .onGloballyPositioned { coords -> tileBounds = coords.boundsInRoot() }
       .metroEditModeWobble(
         isEditMode = isEditMode,
         isSelected = isSelectedInEdit,
@@ -136,10 +146,10 @@ fun MetroTileCard(
       )
       .metroPressTilt(enabled = !isEditMode)
       .then(borderModifier)
-      .background(tileColor)
+      .background(if (tile.tileKind == TileKind.LIVE_GALLERY) baseColor else tileColor)
       .clipToBounds()
       .combinedClickable(
-        onClick = onTap,
+        onClick = { onTap(tileBounds) },
         onLongClick = onLongPress,
       )
       .testTag("metro_tile_${tile.id}"),
@@ -286,7 +296,6 @@ private fun ClockCalendarLiveTileContent(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(tileColor)
           .padding(if (tile.tileSize == TileSize.SMALL) 6.dp else 10.dp),
       ) {
         when (tile.tileSize) {
@@ -382,7 +391,7 @@ private fun ClockCalendarLiveTileContent(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(tileColor.copy(alpha = 0.9f))
+          .background(Color.Black.copy(alpha = 0.14f))
           .padding(10.dp),
       ) {
         Column(modifier = Modifier.align(Alignment.TopStart)) {
@@ -426,7 +435,6 @@ private fun SystemStatsLiveTileContent(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(tileColor)
           .padding(if (tile.tileSize == TileSize.SMALL) 6.dp else 10.dp),
       ) {
         if (tile.tileSize == TileSize.SMALL) {
@@ -486,7 +494,7 @@ private fun SystemStatsLiveTileContent(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(tileColor)
+          .background(Color.Black.copy(alpha = 0.14f))
           .padding(10.dp),
       ) {
         Row(
@@ -583,9 +591,7 @@ private fun AppLiveTileContent(
     showBackFace = showNotifBackFace,
     frontFace = {
       Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(tileColor),
+        modifier = Modifier.fillMaxSize(),
       ) {
         val iconSize = when (tile.tileSize) {
           TileSize.SMALL -> 36.dp
@@ -640,7 +646,7 @@ private fun AppLiveTileContent(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(tileColor)
+          .background(Color.Black.copy(alpha = 0.16f))
           .padding(10.dp),
       ) {
         Column(modifier = Modifier.align(Alignment.TopStart)) {

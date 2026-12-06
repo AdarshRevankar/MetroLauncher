@@ -72,11 +72,16 @@ fun TileInspectorScreen(
   var enableLive by remember(tile.id) { mutableStateOf(tile.enableLiveFlip) }
 
   val previewColor = selectedAccentHex?.let { Color(it) } ?: globalAccentColor
+  val screenBg = if (MaterialTheme.colorScheme.background == Color.Transparent) {
+    Color(0xD60A0C12)
+  } else {
+    MaterialTheme.colorScheme.background
+  }
 
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+      .background(screenBg)
       .statusBarsPadding()
       .navigationBarsPadding()
       .verticalScroll(rememberScrollState())

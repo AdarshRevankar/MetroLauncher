@@ -106,11 +106,20 @@ data class GalleryPreset(
   @DrawableRes val drawableRes: Int,
 )
 
+enum class MetroThemeMode(val label: String) {
+  DARK("dark"),
+  LIGHT("light"),
+  TRANSLUCENT("translucent"),
+}
+
 data class ThemePreferences(
-  val isDarkMode: Boolean = true,
+  val themeMode: MetroThemeMode = MetroThemeMode.DARK,
   val accentColorHex: Long = MetroAccents.defaultAccent.hex,
   val tileGapDp: Int = 8,
   val showSmallTileLabels: Boolean = false,
   val hasSeededDefaults: Boolean = false,
   val hasPromptedDefaultLauncher: Boolean = false,
-)
+) {
+  val isLightTheme: Boolean
+    get() = themeMode == MetroThemeMode.LIGHT
+}

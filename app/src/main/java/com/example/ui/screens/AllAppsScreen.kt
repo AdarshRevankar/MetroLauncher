@@ -59,7 +59,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -83,10 +87,11 @@ fun AllAppsScreen(
   notificationsByPackage: Map<String, ActiveNotificationSummary>,
   searchQuery: String,
   isJumpGridVisible: Boolean,
+  isTranslucentMode: Boolean,
   onSearchQueryChange: (String) -> Unit,
   onShowJumpGrid: () -> Unit,
   onHideJumpGrid: () -> Unit,
-  onLaunchApp: (InstalledApp) -> Unit,
+  onLaunchApp: (InstalledApp, Rect) -> Unit,
   onPinApp: (InstalledApp, TileSize) -> Unit,
   onUnpinApp: (String) -> Unit,
   onOpenAppInfo: (String) -> Unit,
@@ -268,7 +273,8 @@ fun AllAppsScreen(
                 app = app,
                 isPinned = app.packageName in pinnedPackages,
                 notification = notificationsByPackage[app.packageName],
-                onTap = { onLaunchApp(app) },
+                isTranslucentMode = isTranslucentMode,
+                onTap = { bounds -> onLaunchApp(app, bounds) },
                 onLongPressOrMenu = { selectedAppForMenu = app },
               )
             }
@@ -329,10 +335,12 @@ private fun AllAppsRow(
   app: InstalledApp,
   isPinned: Boolean,
   notification: ActiveNotificationSummary?,
-  onTap: () -> Unit,
+  isTranslucentMode: Boolean,
+  onTap: (Rect) -> Unit,
   onLongPressOrMenu: () -> Unit,
 ) {
   val iconBitmap = rememberDrawableImageBitmap(app.icon, sizePx = 96)
+  var iconBounds by remember { mutableStateOf(Rect.Zero) }
 
   Row(
     modifier = Modifier
@@ -340,17 +348,27 @@ private fun AllAppsRow(
       .height(60.dp)
       .metroPressTilt()
       .combinedClickable(
-        onClick = onTap,
+        onClick = { onTap(iconBounds) },
         onLongClick = onLongPressOrMenu,
       )
       .padding(vertical = 6.dp)
       .testTag("app_row_${app.packageName}"),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    val boxColor = if (isTranslucentMode) {
+      MaterialTheme.colorScheme.primary.copy(alpha = 0.68f)
+    } else {
+      MaterialTheme.colorScheme.primary
+    }
     Box(
       modifier = Modifier
         .size(46.dp)
-        .background(MaterialTheme.colorScheme.primary),
+        .onGloballyPositioned { coords -> iconBounds = coords.boundsInRoot() }
+        .background(boxColor)
+        .then(
+          if (isTranslucentMode) Modifier.border(1.dp, Color.White.copy(alpha = 0.24f))
+          else Modifier
+        ),
       contentAlignment = Alignment.Center,
     ) {
       if (iconBitmap != null) {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.model.MetroAccents
+import com.example.model.MetroThemeMode
 
 val MetroShapes = Shapes(
   extraSmall = RoundedCornerShape(0.dp),
@@ -20,14 +21,14 @@ val MetroShapes = Shapes(
 
 @Composable
 fun MetroLauncherTheme(
-  darkTheme: Boolean = true,
+  themeMode: MetroThemeMode = MetroThemeMode.DARK,
   accentColorHex: Long = MetroAccents.defaultAccent.hex,
   content: @Composable () -> Unit,
 ) {
   val accentColor = Color(accentColorHex)
 
-  val colorScheme = if (darkTheme) {
-    darkColorScheme(
+  val colorScheme = when (themeMode) {
+    MetroThemeMode.DARK -> darkColorScheme(
       primary = accentColor,
       onPrimary = MetroPureWhite,
       primaryContainer = accentColor.copy(alpha = 0.25f),
@@ -44,8 +45,7 @@ fun MetroLauncherTheme(
       error = MetroCrimsonAlert,
       onError = MetroPureWhite,
     )
-  } else {
-    lightColorScheme(
+    MetroThemeMode.LIGHT -> lightColorScheme(
       primary = accentColor,
       onPrimary = MetroPureWhite,
       primaryContainer = accentColor.copy(alpha = 0.16f),
@@ -59,6 +59,23 @@ fun MetroLauncherTheme(
       surfaceVariant = MetroLightSurfaceElevated,
       onSurfaceVariant = MetroLightMutedText,
       outline = MetroLightOutline,
+      error = MetroCrimsonAlert,
+      onError = MetroPureWhite,
+    )
+    MetroThemeMode.TRANSLUCENT -> darkColorScheme(
+      primary = accentColor,
+      onPrimary = MetroPureWhite,
+      primaryContainer = accentColor.copy(alpha = 0.35f),
+      onPrimaryContainer = MetroPureWhite,
+      secondary = accentColor,
+      onSecondary = MetroPureWhite,
+      background = Color.Transparent,
+      onBackground = MetroPureWhite,
+      surface = Color(0xCC12141A),
+      onSurface = MetroPureWhite,
+      surfaceVariant = Color(0x9920242E),
+      onSurfaceVariant = Color(0xFFD6DAE2),
+      outline = Color(0x55FFFFFF),
       error = MetroCrimsonAlert,
       onError = MetroPureWhite,
     )

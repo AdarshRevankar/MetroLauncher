@@ -37,19 +37,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.MetroGridLayoutEngine
 import com.example.data.local.PinnedTileEntity
+import com.example.model.MetroThemeMode
 import com.example.ui.LauncherUiState
 import com.example.ui.components.MetroTileCard
 
 @Composable
 fun StartScreen(
   uiState: LauncherUiState,
-  onTileTap: (PinnedTileEntity) -> Unit,
+  onTileTap: (PinnedTileEntity, Rect) -> Unit,
   onTileLongPress: (Long) -> Unit,
   onCycleTileSize: (PinnedTileEntity) -> Unit,
   onUnpinTile: (Long) -> Unit,
@@ -182,9 +184,10 @@ fun StartScreen(
               liveFlipCycle = uiState.liveFlipCycle,
               globalAccentColor = MaterialTheme.colorScheme.primary,
               showSmallLabels = uiState.themePreferences.showSmallTileLabels,
+              isTranslucentMode = uiState.themePreferences.themeMode == MetroThemeMode.TRANSLUCENT,
               isEditMode = isEditMode,
               isSelectedInEdit = uiState.overlay.selectedEditTileId == tile.id,
-              onTap = { onTileTap(tile) },
+              onTap = { bounds -> onTileTap(tile, bounds) },
               onLongPress = { onTileLongPress(tile.id) },
               onCycleSize = { onCycleTileSize(tile) },
               onUnpin = { onUnpinTile(tile.id) },

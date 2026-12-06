@@ -4,8 +4,10 @@ import android.app.Application
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Build
 import android.provider.Settings
+import android.view.View
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.MetroDatabase
@@ -22,6 +24,7 @@ import com.example.model.BatteryTelemetry
 import com.example.model.ClockSnapshot
 import com.example.model.GalleryPreset
 import com.example.model.InstalledApp
+import com.example.model.MetroThemeMode
 import com.example.model.NetworkTelemetry
 import com.example.model.StorageTelemetry
 import com.example.model.ThemePreferences
@@ -180,7 +183,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun onTileTapped(tile: PinnedTileEntity) {
+  fun onTileTapped(
+    tile: PinnedTileEntity,
+    sourceView: View? = null,
+    launchBounds: Rect? = null,
+  ) {
     if (overlayState.value.selectedEditTileId != null) {
       overlayState.update { it.copy(selectedEditTileId = tile.id) }
       return
@@ -188,7 +195,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     when (tile.tileKind) {
       TileKind.APP -> {
         val pkg = tile.packageName ?: return
-        appsRepo.launchApp(pkg, tile.activityName)
+        appsRepo.launchApp(pkg, tile.activityName, sourceView, launchBounds)
       }
       TileKind.LIVE_GALLERY -> {
         overlayState.update {
@@ -303,8 +310,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { tileRepo.pinSystemTile(kind, label, size) }
   }
 
-  fun launchApp(app: InstalledApp) {
-    appsRepo.launchApp(app.packageName, app.activityName)
+  fun launchApp(
+    app: InstalledApp,
+    sourceView: View? = null,
+    launchBounds: Rect? = null,
+  ) {
+    appsRepo.launchApp(app.packageName, app.activityName, sourceView, launchBounds)
   }
 
   fun openAppInfo(packageName: String) {
@@ -352,8 +363,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     overlayState.update { it.copy(isSettingsOpen = false) }
   }
 
-  fun setDarkMode(isDark: Boolean) {
-    viewModelScope.launch { themeRepo.setDarkMode(isDark) }
+  fun setThemeMode(mode: MetroThemeMode) {
+    viewModelScope.launch { themeRepo.setThemeMode(mode) }
   }
 
   fun setAccentColor(hex: Long) {

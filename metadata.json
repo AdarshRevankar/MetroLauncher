@@ -1,0 +1,6 @@
+{
+  "name": "MetroTile",
+  "description": "Windows Phone 8.1 inspired Metro launcher with customizable square and rectangular live tiles, real-time gallery, clock, system stats, and notification badges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

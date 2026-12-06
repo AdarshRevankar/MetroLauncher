@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">MetroTile</string>
+    <string name="notification_listener_label">MetroTile Live Badges</string>
+    <string name="all_apps_button">all apps</string>
+    <string name="start_title">start</string>
+    <string name="search_apps_hint">search apps</string>
+    <string name="no_apps_found">no apps match your search</string>
+    <string name="settings_title">metro settings</string>
+    <string name="customize_tile_title">customize tile</string>
+    <string name="done">done</string>
+    <string name="cancel">cancel</string>
+    <string name="pin_to_start">pin to start</string>
+    <string name="unpin_from_start">unpin from start</string>
+    <string name="app_info">app info</string>
+    <string name="uninstall_app">uninstall</string>
+    <string name="photos_gallery_title">photos</string>
+    <string name="system_stats_title">device</string>
+    <string name="calendar_clock_title">clock &amp; date</string>
+</resources>

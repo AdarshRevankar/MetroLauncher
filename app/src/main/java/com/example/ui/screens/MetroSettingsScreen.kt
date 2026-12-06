@@ -1,0 +1,393 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.MetroAccents
+import com.example.model.ThemePreferences
+import com.example.model.TileKind
+import com.example.model.TileSize
+import com.example.ui.theme.MetroPureWhite
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MetroSettingsScreen(
+  preferences: ThemePreferences,
+  isNotificationAccessEnabled: Boolean,
+  onSetDarkMode: (Boolean) -> Unit,
+  onSetAccentColor: (Long) -> Unit,
+  onSetTileGapDp: (Int) -> Unit,
+  onSetShowSmallLabels: (Boolean) -> Unit,
+  onPinLiveTile: (TileKind, String, TileSize) -> Unit,
+  onOpenNotificationSettings: () -> Unit,
+  onOpenDefaultLauncherSettings: () -> Unit,
+  onResetLayout: () -> Unit,
+  onClose: () -> Unit,
+) {
+  BackHandler(onBack = onClose)
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(MaterialTheme.colorScheme.background)
+      .statusBarsPadding()
+      .navigationBarsPadding()
+      .verticalScroll(rememberScrollState())
+      .padding(horizontal = 20.dp, vertical = 12.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      IconButton(
+        onClick = onClose,
+        modifier = Modifier
+          .size(48.dp)
+          .testTag("settings_back_button"),
+      ) {
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+          contentDescription = "Back",
+          tint = MaterialTheme.colorScheme.onBackground,
+        )
+      }
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = stringResource(R.string.settings_title),
+        style = MaterialTheme.typography.displayMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+      )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // Theme Backdrop
+    SectionTitle("background")
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      ThemeChoiceButton(
+        label = "pitch black",
+        selected = preferences.isDarkMode,
+        onClick = { onSetDarkMode(true) },
+        tag = "theme_dark_button",
+        modifier = Modifier.weight(1f),
+      )
+      ThemeChoiceButton(
+        label = "metro light",
+        selected = !preferences.isDarkMode,
+        onClick = { onSetDarkMode(false) },
+        tag = "theme_light_button",
+        modifier = Modifier.weight(1f),
+      )
+    }
+
+    Spacer(modifier = Modifier.height(22.dp))
+
+    // Accent Color Picker
+    SectionTitle("accent color")
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      MetroAccents.palette.forEach { accent ->
+        val selected = preferences.accentColorHex == accent.hex
+        Box(
+          modifier = Modifier
+            .size(52.dp)
+            .background(Color(accent.hex))
+            .then(
+              if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.onBackground)
+              else Modifier
+            )
+            .clickable { onSetAccentColor(accent.hex) }
+            .testTag("accent_swatch_${accent.name.lowercase()}"),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (selected) {
+            Icon(
+              imageVector = Icons.Filled.Check,
+              contentDescription = accent.name,
+              tint = MetroPureWhite,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(22.dp))
+
+    // Grid Spacing
+    SectionTitle("tile spacing")
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      listOf(4 to "tight", 8 to "classic", 12 to "open").forEach { (gap, label) ->
+        ThemeChoiceButton(
+          label = label,
+          selected = preferences.tileGapDp == gap,
+          onClick = { onSetTileGapDp(gap) },
+          tag = "gap_${label}_button",
+          modifier = Modifier.weight(1f),
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(56.dp)
+        .clickable { onSetShowSmallLabels(!preferences.showSmallTileLabels) },
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "show labels on small tiles",
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+          text = "Display app titles inside 1x1 square tiles",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Switch(
+        checked = preferences.showSmallTileLabels,
+        onCheckedChange = onSetShowSmallLabels,
+        modifier = Modifier.testTag("small_labels_switch"),
+      )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // Pin Built-in Live Tiles
+    SectionTitle("pin live tiles")
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      QuickPinTileButton(
+        icon = Icons.Filled.PhotoLibrary,
+        label = "Gallery",
+        onClick = { onPinLiveTile(TileKind.LIVE_GALLERY, "Photos", TileSize.WIDE) },
+        tag = "pin_live_gallery",
+        modifier = Modifier.weight(1f),
+      )
+      QuickPinTileButton(
+        icon = Icons.Filled.Schedule,
+        label = "Clock",
+        onClick = { onPinLiveTile(TileKind.CLOCK_CALENDAR, "Clock & Date", TileSize.MEDIUM) },
+        tag = "pin_live_clock",
+        modifier = Modifier.weight(1f),
+      )
+      QuickPinTileButton(
+        icon = Icons.Filled.Storage,
+        label = "Device",
+        onClick = { onPinLiveTile(TileKind.SYSTEM_STATS, "Device", TileSize.MEDIUM) },
+        tag = "pin_live_stats",
+        modifier = Modifier.weight(1f),
+      )
+    }
+
+    Spacer(modifier = Modifier.height(22.dp))
+
+    // System Integrations
+    SectionTitle("system & live updates")
+    SettingsActionCard(
+      icon = Icons.Filled.NotificationsActive,
+      title = "live notification badges",
+      subtitle = if (isNotificationAccessEnabled) {
+        "Active — app tiles show real-time unread counts"
+      } else {
+        "Tap to grant Notification Access for real-time app badges"
+      },
+      onClick = onOpenNotificationSettings,
+      tag = "settings_notification_access_button",
+    )
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    SettingsActionCard(
+      icon = Icons.Filled.Home,
+      title = "default home launcher",
+      subtitle = "Set MetroTile as your device Home screen",
+      onClick = onOpenDefaultLauncherSettings,
+      tag = "settings_default_home_button",
+    )
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    SettingsActionCard(
+      icon = Icons.Filled.Refresh,
+      title = "reset start layout",
+      subtitle = "Restore default Windows Phone 8.1 mosaic",
+      onClick = onResetLayout,
+      tag = "settings_reset_layout_button",
+    )
+
+    Spacer(modifier = Modifier.height(24.dp))
+  }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+  Text(
+    text = text,
+    style = MaterialTheme.typography.titleMedium,
+    color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(bottom = 8.dp),
+  )
+}
+
+@Composable
+private fun ThemeChoiceButton(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  tag: String,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier = modifier
+      .height(48.dp)
+      .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+      .border(1.dp, if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline)
+      .clickable(onClick = onClick)
+      .testTag(tag),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.titleMedium,
+      color = if (selected) MetroPureWhite else MaterialTheme.colorScheme.onSurface,
+    )
+  }
+}
+
+@Composable
+private fun QuickPinTileButton(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  label: String,
+  onClick: () -> Unit,
+  tag: String,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier
+      .height(72.dp)
+      .background(MaterialTheme.colorScheme.primary)
+      .clickable(onClick = onClick)
+      .padding(8.dp)
+      .testTag(tag),
+    verticalArrangement = Arrangement.Center,
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = label,
+      tint = MetroPureWhite,
+      modifier = Modifier.size(22.dp),
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelMedium,
+      color = MetroPureWhite,
+    )
+  }
+}
+
+@Composable
+private fun SettingsActionCard(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  title: String,
+  subtitle: String,
+  onClick: () -> Unit,
+  tag: String,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .background(MaterialTheme.colorScheme.surface)
+      .border(1.dp, MaterialTheme.colorScheme.outline)
+      .clickable(onClick = onClick)
+      .padding(14.dp)
+      .testTag(tag),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      modifier = Modifier
+        .size(44.dp)
+        .background(MaterialTheme.colorScheme.primary),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = title,
+        tint = MetroPureWhite,
+        modifier = Modifier.size(22.dp),
+      )
+    }
+    Spacer(modifier = Modifier.width(14.dp))
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}

@@ -1,11 +1,14 @@
 package com.example
 
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,19 +16,39 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -93,6 +116,26 @@ private fun MetroLauncherRoot(
 ) {
   val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
   val coroutineScope = rememberCoroutineScope()
+  val context = LocalContext.current
+
+  val defaultLauncherRequester = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult(),
+  ) {
+    viewModel.refreshSystemState()
+  }
+
+  fun launchDefaultLauncherPicker() {
+    val intent = viewModel.createDefaultLauncherRequestIntent()
+    val launched = runCatching {
+      defaultLauncherRequester.launch(intent)
+      true
+    }.getOrDefault(false)
+    if (!launched) {
+      runCatching {
+        context.startActivity(android.content.Intent(Settings.ACTION_HOME_SETTINGS))
+      }
+    }
+  }
 
   // Handle back from All Apps -> Start Screen, and from Edit Mode -> Normal Start
   BackHandler(enabled = uiState.overlay.selectedEditTileId != null && pagerState.currentPage == 0) {
@@ -202,16 +245,117 @@ private fun MetroLauncherRoot(
       MetroSettingsScreen(
         preferences = uiState.themePreferences,
         isNotificationAccessEnabled = uiState.overlay.isNotificationAccessEnabled,
+        isDefaultLauncher = uiState.overlay.isDefaultLauncher,
         onSetDarkMode = viewModel::setDarkMode,
         onSetAccentColor = viewModel::setAccentColor,
         onSetTileGapDp = viewModel::setTileGapDp,
         onSetShowSmallLabels = viewModel::setShowSmallLabels,
         onPinLiveTile = viewModel::pinSystemTile,
         onOpenNotificationSettings = viewModel::openNotificationListenerSettings,
-        onOpenDefaultLauncherSettings = viewModel::openDefaultLauncherSettings,
+        onOpenDefaultLauncherSettings = { launchDefaultLauncherPicker() },
         onResetLayout = viewModel::resetDefaultLayout,
         onClose = viewModel::closeSettings,
       )
+    }
+
+    val shouldAskDefaultLauncher = !uiState.isLoading &&
+      uiState.themePreferences.hasSeededDefaults &&
+      !uiState.themePreferences.hasPromptedDefaultLauncher &&
+      !uiState.overlay.isDefaultLauncher
+
+    if (shouldAskDefaultLauncher) {
+      DefaultLauncherPromptDialog(
+        onSetDefault = {
+          viewModel.dismissDefaultLauncherPrompt()
+          launchDefaultLauncherPicker()
+        },
+        onDismiss = viewModel::dismissDefaultLauncherPrompt,
+      )
+    }
+  }
+}
+
+@Composable
+private fun DefaultLauncherPromptDialog(
+  onSetDefault: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  Dialog(onDismissRequest = onDismiss) {
+    Surface(
+      color = MaterialTheme.colorScheme.surface,
+      modifier = Modifier
+        .fillMaxWidth()
+        .border(2.dp, MaterialTheme.colorScheme.primary),
+    ) {
+      Column(modifier = Modifier.padding(22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            modifier = Modifier
+              .size(44.dp)
+              .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Home,
+              contentDescription = "Default Home Launcher",
+              tint = Color.White,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+          Spacer(modifier = Modifier.width(12.dp))
+          Text(
+            text = "set as default home?",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+          text = "Make MetroTile your default launcher so pressing the Home button brings you right back to your Windows Phone 8.1 Start Screen.",
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .border(1.5.dp, MaterialTheme.colorScheme.outline)
+              .clickable(onClick = onDismiss)
+              .testTag("default_launcher_not_now"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "not now",
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+          }
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .background(MaterialTheme.colorScheme.primary)
+              .clickable(onClick = onSetDefault)
+              .testTag("default_launcher_set_default"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "set default",
+              style = MaterialTheme.typography.titleMedium,
+              color = Color.White,
+            )
+          }
+        }
+      }
     }
   }
 }

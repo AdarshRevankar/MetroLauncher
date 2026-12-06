@@ -54,6 +54,7 @@ import com.example.ui.theme.MetroPureWhite
 fun MetroSettingsScreen(
   preferences: ThemePreferences,
   isNotificationAccessEnabled: Boolean,
+  isDefaultLauncher: Boolean,
   onSetDarkMode: (Boolean) -> Unit,
   onSetAccentColor: (Long) -> Unit,
   onSetTileGapDp: (Int) -> Unit,
@@ -258,7 +259,11 @@ fun MetroSettingsScreen(
     SettingsActionCard(
       icon = Icons.Filled.Home,
       title = "default home launcher",
-      subtitle = "Set MetroTile as your device Home screen",
+      subtitle = if (isDefaultLauncher) {
+        "Active — MetroTile is your default Home screen"
+      } else {
+        "Tap to set MetroTile as your device Home screen"
+      },
       onClick = onOpenDefaultLauncherSettings,
       tag = "settings_default_home_button",
     )

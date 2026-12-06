@@ -1,7 +1,10 @@
 package com.example.ui
 
 import android.app.Application
+import android.app.role.RoleManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,6 +46,7 @@ data class LauncherOverlayState(
   val selectedGalleryIndex: Int = 0,
   val isSettingsOpen: Boolean = false,
   val isNotificationAccessEnabled: Boolean = false,
+  val isDefaultLauncher: Boolean = false,
 )
 
 data class LauncherUiState(
@@ -88,6 +92,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private val overlayState = MutableStateFlow(
     LauncherOverlayState(
       isNotificationAccessEnabled = NotificationLiveStore.isAccessEnabled(application),
+      isDefaultLauncher = isAppDefaultLauncher(application),
     )
   )
 
@@ -163,8 +168,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun refreshSystemState() {
+    val app = getApplication<Application>()
     overlayState.update {
-      it.copy(isNotificationAccessEnabled = NotificationLiveStore.isAccessEnabled(getApplication()))
+      it.copy(
+        isNotificationAccessEnabled = NotificationLiveStore.isAccessEnabled(app),
+        isDefaultLauncher = isAppDefaultLauncher(app),
+      )
     }
     viewModelScope.launch {
       appsRepo.refreshInstalledApps()
@@ -375,12 +384,42 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun openDefaultLauncherSettings() {
-    runCatching {
-      val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+  fun createDefaultLauncherRequestIntent(): Intent {
+    val app = getApplication<Application>()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val roleManager = app.getSystemService(RoleManager::class.java)
+      if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+        return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
       }
-      getApplication<Application>().startActivity(intent)
     }
+    return Intent(Settings.ACTION_HOME_SETTINGS)
+  }
+
+  fun dismissDefaultLauncherPrompt() {
+    viewModelScope.launch {
+      themeRepo.markDefaultLauncherPrompted()
+    }
+  }
+
+  private fun isAppDefaultLauncher(app: Application): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val roleManager = app.getSystemService(RoleManager::class.java)
+      if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+        return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+      }
+    }
+    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+      addCategory(Intent.CATEGORY_HOME)
+    }
+    val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      app.packageManager.resolveActivity(
+        homeIntent,
+        PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      app.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    return resolved?.activityInfo?.packageName == app.packageName
   }
 }

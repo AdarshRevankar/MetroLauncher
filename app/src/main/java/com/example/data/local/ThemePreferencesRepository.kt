@@ -22,6 +22,7 @@ class ThemePreferencesRepository(private val context: Context) {
     val TILE_GAP_DP = intPreferencesKey("tile_gap_dp")
     val SHOW_SMALL_LABELS = booleanPreferencesKey("show_small_labels")
     val HAS_SEEDED_DEFAULTS = booleanPreferencesKey("has_seeded_defaults")
+    val HAS_PROMPTED_DEFAULT_LAUNCHER = booleanPreferencesKey("has_prompted_default_launcher")
   }
 
   val preferences: Flow<ThemePreferences> = context.metroPrefsDataStore.data.map { prefs ->
@@ -31,6 +32,7 @@ class ThemePreferencesRepository(private val context: Context) {
       tileGapDp = prefs[Keys.TILE_GAP_DP] ?: 8,
       showSmallTileLabels = prefs[Keys.SHOW_SMALL_LABELS] ?: false,
       hasSeededDefaults = prefs[Keys.HAS_SEEDED_DEFAULTS] ?: false,
+      hasPromptedDefaultLauncher = prefs[Keys.HAS_PROMPTED_DEFAULT_LAUNCHER] ?: false,
     )
   }
 
@@ -52,5 +54,9 @@ class ThemePreferencesRepository(private val context: Context) {
 
   suspend fun markDefaultsSeeded() {
     context.metroPrefsDataStore.edit { it[Keys.HAS_SEEDED_DEFAULTS] = true }
+  }
+
+  suspend fun markDefaultLauncherPrompted() {
+    context.metroPrefsDataStore.edit { it[Keys.HAS_PROMPTED_DEFAULT_LAUNCHER] = true }
   }
 }

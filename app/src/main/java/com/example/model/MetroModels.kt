@@ -112,4 +112,5 @@ data class ThemePreferences(
   val tileGapDp: Int = 8,
   val showSmallTileLabels: Boolean = false,
   val hasSeededDefaults: Boolean = false,
+  val hasPromptedDefaultLauncher: Boolean = false,
 )

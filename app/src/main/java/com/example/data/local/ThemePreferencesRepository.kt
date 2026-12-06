@@ -24,6 +24,7 @@ class ThemePreferencesRepository(private val context: Context) {
     val ACCENT_COLOR_HEX = longPreferencesKey("accent_color_hex")
     val TILE_GAP_DP = intPreferencesKey("tile_gap_dp")
     val SHOW_SMALL_LABELS = booleanPreferencesKey("show_small_labels")
+    val SELECTED_ICON_PACK = stringPreferencesKey("selected_icon_pack")
     val HAS_SEEDED_DEFAULTS = booleanPreferencesKey("has_seeded_defaults")
     val HAS_PROMPTED_DEFAULT_LAUNCHER = booleanPreferencesKey("has_prompted_default_launcher")
   }
@@ -43,6 +44,7 @@ class ThemePreferencesRepository(private val context: Context) {
       accentColorHex = prefs[Keys.ACCENT_COLOR_HEX] ?: MetroAccents.defaultAccent.hex,
       tileGapDp = prefs[Keys.TILE_GAP_DP] ?: 8,
       showSmallTileLabels = prefs[Keys.SHOW_SMALL_LABELS] ?: false,
+      selectedIconPackPackage = prefs[Keys.SELECTED_ICON_PACK]?.takeIf { it.isNotBlank() },
       hasSeededDefaults = prefs[Keys.HAS_SEEDED_DEFAULTS] ?: false,
       hasPromptedDefaultLauncher = prefs[Keys.HAS_PROMPTED_DEFAULT_LAUNCHER] ?: false,
     )
@@ -65,6 +67,16 @@ class ThemePreferencesRepository(private val context: Context) {
 
   suspend fun setShowSmallLabels(show: Boolean) {
     context.metroPrefsDataStore.edit { it[Keys.SHOW_SMALL_LABELS] = show }
+  }
+
+  suspend fun setSelectedIconPack(packageName: String?) {
+    context.metroPrefsDataStore.edit { prefs ->
+      if (packageName.isNullOrBlank()) {
+        prefs.remove(Keys.SELECTED_ICON_PACK)
+      } else {
+        prefs[Keys.SELECTED_ICON_PACK] = packageName
+      }
+    }
   }
 
   suspend fun markDefaultsSeeded() {

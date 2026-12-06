@@ -36,7 +36,7 @@ class TileRepository(private val dao: PinnedTileDao) {
           activityName = app.activityName,
           customLabel = app.label,
           tileSize = TileSize.SMALL,
-          useMonochromeIcon = true,
+          useMonochromeIcon = false,
           enableLiveFlip = true,
           sortOrder = order++,
         )
@@ -74,7 +74,7 @@ class TileRepository(private val dao: PinnedTileDao) {
         activityName = app.activityName,
         customLabel = app.label,
         tileSize = pattern[idx],
-        useMonochromeIcon = true,
+        useMonochromeIcon = false,
         enableLiveFlip = true,
         sortOrder = order++,
       )
@@ -100,7 +100,7 @@ class TileRepository(private val dao: PinnedTileDao) {
         activityName = app.activityName,
         customLabel = app.label,
         tileSize = TileSize.SMALL,
-        useMonochromeIcon = true,
+        useMonochromeIcon = false,
         enableLiveFlip = true,
         sortOrder = order++,
       )
@@ -119,7 +119,7 @@ class TileRepository(private val dao: PinnedTileDao) {
         activityName = app.activityName,
         customLabel = app.label,
         tileSize = size,
-        useMonochromeIcon = true,
+        useMonochromeIcon = false,
         enableLiveFlip = true,
         sortOrder = nextOrder,
       )

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -43,23 +45,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.IconPackInfo
 import com.example.model.MetroAccents
 import com.example.model.MetroThemeMode
 import com.example.model.ThemePreferences
 import com.example.model.TileKind
 import com.example.model.TileSize
+import com.example.ui.components.rememberDrawableImageBitmap
 import com.example.ui.theme.MetroPureWhite
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MetroSettingsScreen(
   preferences: ThemePreferences,
+  availableIconPacks: List<IconPackInfo>,
   isNotificationAccessEnabled: Boolean,
   isDefaultLauncher: Boolean,
   onSetThemeMode: (MetroThemeMode) -> Unit,
   onSetAccentColor: (Long) -> Unit,
   onSetTileGapDp: (Int) -> Unit,
   onSetShowSmallLabels: (Boolean) -> Unit,
+  onSelectIconPack: (String?) -> Unit,
   onPinLiveTile: (TileKind, String, TileSize) -> Unit,
   onOpenNotificationSettings: () -> Unit,
   onOpenDefaultLauncherSettings: () -> Unit,
@@ -252,6 +258,38 @@ fun MetroSettingsScreen(
 
     Spacer(modifier = Modifier.height(22.dp))
 
+    // 3rd-Party Icon Packs
+    SectionTitle("icon pack")
+    IconPackOptionRow(
+      label = "system default icons",
+      subtitle = "Use original full-color app icons",
+      iconDrawable = null,
+      selected = preferences.selectedIconPackPackage == null,
+      onClick = { onSelectIconPack(null) },
+      tag = "icon_pack_default",
+    )
+    availableIconPacks.forEach { pack ->
+      Spacer(modifier = Modifier.height(8.dp))
+      IconPackOptionRow(
+        label = pack.label,
+        subtitle = pack.packageName,
+        iconDrawable = pack.icon,
+        selected = preferences.selectedIconPackPackage == pack.packageName,
+        onClick = { onSelectIconPack(pack.packageName) },
+        tag = "icon_pack_${pack.packageName}",
+      )
+    }
+    if (availableIconPacks.isEmpty()) {
+      Text(
+        text = "No 3rd-party icon packs detected yet. Install any Nova or ADW-compatible icon pack to use custom icons here.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+      )
+    }
+
+    Spacer(modifier = Modifier.height(22.dp))
+
     // System Integrations
     SectionTitle("system & live updates")
     SettingsActionCard(
@@ -404,6 +442,74 @@ private fun SettingsActionCard(
         text = subtitle,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun IconPackOptionRow(
+  label: String,
+  subtitle: String,
+  iconDrawable: android.graphics.drawable.Drawable?,
+  selected: Boolean,
+  onClick: () -> Unit,
+  tag: String,
+) {
+  val iconBitmap = rememberDrawableImageBitmap(iconDrawable, sizePx = 96)
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface)
+      .border(
+        width = if (selected) 2.dp else 1.dp,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+      )
+      .clickable(onClick = onClick)
+      .padding(12.dp)
+      .testTag(tag),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      modifier = Modifier
+        .size(44.dp)
+        .background(MaterialTheme.colorScheme.primary),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (iconBitmap != null) {
+        Image(
+          bitmap = iconBitmap,
+          contentDescription = label,
+          modifier = Modifier.size(30.dp),
+        )
+      } else {
+        Icon(
+          imageVector = Icons.Filled.Apps,
+          contentDescription = label,
+          tint = MetroPureWhite,
+          modifier = Modifier.size(24.dp),
+        )
+      }
+    }
+    Spacer(modifier = Modifier.width(12.dp))
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (selected) {
+      Icon(
+        imageVector = Icons.Filled.Check,
+        contentDescription = "Selected",
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(22.dp),
       )
     }
   }

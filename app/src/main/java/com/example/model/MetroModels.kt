@@ -106,6 +106,12 @@ data class GalleryPreset(
   @DrawableRes val drawableRes: Int,
 )
 
+data class IconPackInfo(
+  val packageName: String,
+  val label: String,
+  val icon: Drawable? = null,
+)
+
 enum class MetroThemeMode(val label: String) {
   DARK("dark"),
   LIGHT("light"),
@@ -117,6 +123,7 @@ data class ThemePreferences(
   val accentColorHex: Long = MetroAccents.defaultAccent.hex,
   val tileGapDp: Int = 8,
   val showSmallTileLabels: Boolean = false,
+  val selectedIconPackPackage: String? = null,
   val hasSeededDefaults: Boolean = false,
   val hasPromptedDefaultLauncher: Boolean = false,
 ) {

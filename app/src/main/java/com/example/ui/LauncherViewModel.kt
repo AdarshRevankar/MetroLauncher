@@ -16,6 +16,7 @@ import com.example.data.local.MetroGridLayoutResult
 import com.example.data.local.PinnedTileEntity
 import com.example.data.local.ThemePreferencesRepository
 import com.example.data.local.TileRepository
+import com.example.data.system.IconPackRepository
 import com.example.data.system.InstalledAppsRepository
 import com.example.data.system.NotificationLiveStore
 import com.example.data.system.SystemTelemetryRepository
@@ -23,6 +24,7 @@ import com.example.model.ActiveNotificationSummary
 import com.example.model.BatteryTelemetry
 import com.example.model.ClockSnapshot
 import com.example.model.GalleryPreset
+import com.example.model.IconPackInfo
 import com.example.model.InstalledApp
 import com.example.model.MetroThemeMode
 import com.example.model.NetworkTelemetry
@@ -30,15 +32,19 @@ import com.example.model.StorageTelemetry
 import com.example.model.ThemePreferences
 import com.example.model.TileKind
 import com.example.model.TileSize
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class LauncherOverlayState(
   val selectedEditTileId: Long? = null,
@@ -50,6 +56,7 @@ data class LauncherOverlayState(
   val isSettingsOpen: Boolean = false,
   val isNotificationAccessEnabled: Boolean = false,
   val isDefaultLauncher: Boolean = false,
+  val availableIconPacks: List<IconPackInfo> = emptyList(),
 )
 
 data class LauncherUiState(
@@ -90,6 +97,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   private val tileRepo = TileRepository(db.pinnedTileDao())
   private val themeRepo = ThemePreferencesRepository(application)
   private val appsRepo = InstalledAppsRepository(application)
+  private val iconPackRepo = IconPackRepository(application)
   private val telemetryRepo = SystemTelemetryRepository(application)
 
   private val overlayState = MutableStateFlow(
@@ -119,9 +127,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     TelemetryBundle(clock, battery, network, storage, notifications)
   }
 
+  private val resolvedAppsFlow = combine(
+    appsRepo.apps,
+    themeRepo.preferences.map { it.selectedIconPackPackage }.distinctUntilChanged(),
+  ) { rawApps, packPkg ->
+    val pack = iconPackRepo.getLoadedIconPack(packPkg)
+    if (pack == null) {
+      rawApps
+    } else {
+      withContext(Dispatchers.IO) {
+        rawApps.map { app ->
+          app.copy(
+            icon = iconPackRepo.resolveIcon(
+              packageName = app.packageName,
+              activityName = app.activityName,
+              fallbackIcon = app.icon,
+              pack = pack,
+            )
+          )
+        }
+      }
+    }
+  }
+
   val uiState: StateFlow<LauncherUiState> = combine(
     tileRepo.pinnedTiles,
-    appsRepo.apps,
+    resolvedAppsFlow,
     themeRepo.preferences,
     telemetryFlow,
     combine(tickerFlow, overlayState) { ticker, overlay -> ticker to overlay },
@@ -157,10 +188,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       val apps = appsRepo.refreshInstalledApps()
       tileRepo.seedInitialLayoutIfEmpty(apps)
       themeRepo.markDefaultsSeeded()
+      val packs = iconPackRepo.discoverIconPacks()
+      overlayState.update { it.copy(availableIconPacks = packs) }
     }
     viewModelScope.launch {
       appsRepo.observePackageChanges().collect {
         val updatedApps = appsRepo.refreshInstalledApps()
+        val packs = iconPackRepo.discoverIconPacks()
+        overlayState.update { it.copy(availableIconPacks = packs) }
         val installedSet = updatedApps.map { it.packageName }.toSet()
         val currentTiles = uiState.value.pinnedTiles
         currentTiles
@@ -180,6 +215,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     viewModelScope.launch {
       appsRepo.refreshInstalledApps()
+      val packs = iconPackRepo.discoverIconPacks()
+      overlayState.update { it.copy(availableIconPacks = packs) }
     }
   }
 
@@ -377,6 +414,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
   fun setShowSmallLabels(show: Boolean) {
     viewModelScope.launch { themeRepo.setShowSmallLabels(show) }
+  }
+
+  fun setSelectedIconPack(packageName: String?) {
+    viewModelScope.launch { themeRepo.setSelectedIconPack(packageName) }
   }
 
   fun resetDefaultLayout() {

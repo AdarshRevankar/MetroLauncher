@@ -338,12 +338,14 @@ private fun MetroLauncherRoot(
     ) {
       MetroSettingsScreen(
         preferences = uiState.themePreferences,
+        availableIconPacks = uiState.overlay.availableIconPacks,
         isNotificationAccessEnabled = uiState.overlay.isNotificationAccessEnabled,
         isDefaultLauncher = uiState.overlay.isDefaultLauncher,
         onSetThemeMode = viewModel::setThemeMode,
         onSetAccentColor = viewModel::setAccentColor,
         onSetTileGapDp = viewModel::setTileGapDp,
         onSetShowSmallLabels = viewModel::setShowSmallLabels,
+        onSelectIconPack = viewModel::setSelectedIconPack,
         onPinLiveTile = viewModel::pinSystemTile,
         onOpenNotificationSettings = viewModel::openNotificationListenerSettings,
         onOpenDefaultLauncherSettings = { launchDefaultLauncherPicker() },

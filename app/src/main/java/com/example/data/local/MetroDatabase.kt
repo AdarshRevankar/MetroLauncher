@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.model.TileKind
 import com.example.model.TileSize
 
@@ -16,7 +18,7 @@ class MetroTypeConverters {
   @TypeConverter fun toTileSize(raw: String): TileSize = TileSize.valueOf(raw)
 }
 
-@Database(entities = [PinnedTileEntity::class], version = 1, exportSchema = false)
+@Database(entities = [PinnedTileEntity::class], version = 2, exportSchema = false)
 @TypeConverters(MetroTypeConverters::class)
 abstract class MetroDatabase : RoomDatabase() {
   abstract fun pinnedTileDao(): PinnedTileDao
@@ -24,13 +26,22 @@ abstract class MetroDatabase : RoomDatabase() {
   companion object {
     @Volatile private var INSTANCE: MetroDatabase? = null
 
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE pinned_tiles SET useMonochromeIcon = 0 WHERE tileKind = 'APP'")
+      }
+    }
+
     fun getInstance(context: Context): MetroDatabase {
       return INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
           context.applicationContext,
           MetroDatabase::class.java,
           "metrotile_launcher.db",
-        ).build().also { INSTANCE = it }
+        )
+          .addMigrations(MIGRATION_1_2)
+          .build()
+          .also { INSTANCE = it }
       }
     }
   }

@@ -22,11 +22,12 @@
 - **Quick Letter Jump**: Tap any colored letter square (`a`, `b`, `c`…) to pop open the full-screen alphabet grid and jump straight to the section you want.
 - **Instant Search & Pinning**: Type to filter your apps right away, or long-press any app to pin it to Start in your preferred tile size, open its settings, or uninstall it.
 
-### Three Theme Styles & 16 Accent Colors
+### Three Theme Styles, Accent Colors & Icon Packs
 Open **theme & tiles** at the bottom of your Start screen to personalize the whole launcher:
 - **Dark**: Pure pitch-black background with bold, solid tiles.
 - **Light**: Clean white background with crisp dark lettering.
 - **Translucent (with Blur)**: Frosted, semi-transparent glass tiles floating over a soft blurred scenic backdrop.
+- **3rd-Party Icon Packs**: Use full-color app icons by default or apply any installed third-party Android icon pack directly from **theme & tiles**.
 - **Accent Palette & Spacing**: Pick from 16 signature Windows Phone accent colors and adjust the spacing between tiles (`tight`, `classic`, or `open`).
 
 ---

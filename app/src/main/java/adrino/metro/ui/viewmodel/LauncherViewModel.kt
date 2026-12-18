@@ -6,6 +6,7 @@ import adrino.metro.domain.layout.MetroGridLayoutEngine
 import adrino.metro.domain.model.ActiveNotificationSummary
 import adrino.metro.domain.model.BatteryTelemetry
 import adrino.metro.domain.model.ClockSnapshot
+import adrino.metro.domain.model.GalleryPreset
 import adrino.metro.domain.model.InstalledApp
 import adrino.metro.domain.model.MetroThemeMode
 import adrino.metro.domain.model.NetworkTelemetry
@@ -13,6 +14,7 @@ import adrino.metro.domain.model.PinnedTile
 import adrino.metro.domain.model.StorageTelemetry
 import adrino.metro.domain.model.TileKind
 import adrino.metro.domain.model.TileSize
+import adrino.metro.domain.repository.AppUsageRepository
 import adrino.metro.domain.repository.GalleryMediaRepository
 import adrino.metro.domain.repository.IconPackRepository
 import adrino.metro.domain.repository.InstalledAppsRepository
@@ -22,16 +24,19 @@ import adrino.metro.domain.repository.SystemTelemetryRepository
 import adrino.metro.domain.repository.ThemePreferencesRepository
 import adrino.metro.domain.repository.TileRepository
 import adrino.metro.domain.usecase.BuildGallerySlidesUseCase
+import adrino.metro.domain.usecase.SmartLayoutUseCase
 import adrino.metro.ui.state.LauncherOverlayState
 import adrino.metro.ui.state.LauncherUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -46,11 +51,16 @@ private data class TelemetryBundle(
   val notifications: Map<String, ActiveNotificationSummary>,
 )
 
-private data class TickerBundle(
-  val tick: Int,
+private data class DynamicInputBundle(
+  val liveFolderSlides: List<GalleryPreset>,
+  val usageSnapshot: Map<String, Pair<Long, Long>>,
+  val tickerTick: Int,
   val flipCycle: Int,
+  val manualGalleryIndex: Int?,
+  val overlay: LauncherOverlayState,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LauncherViewModel(
   private val tileRepo: TileRepository,
   private val themeRepo: ThemePreferencesRepository,
@@ -59,26 +69,34 @@ class LauncherViewModel(
   private val telemetryRepo: SystemTelemetryRepository,
   private val notificationRepo: NotificationRepository,
   private val galleryMediaRepo: GalleryMediaRepository,
+  private val appUsageRepo: AppUsageRepository,
   private val systemNavigator: SystemNavigator,
   private val buildGallerySlidesUseCase: BuildGallerySlidesUseCase = BuildGallerySlidesUseCase(),
+  private val smartLayoutUseCase: SmartLayoutUseCase = SmartLayoutUseCase(),
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
   private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
   private val enableAutoTicker: Boolean = true,
 ) : ViewModel() {
 
+  companion object {
+    const val GITHUB_REPO_URL = "https://github.com/AdarshRevankar/MetroLauncher"
+  }
+
   private val overlayState = MutableStateFlow(
     LauncherOverlayState(
       isNotificationAccessEnabled = notificationRepo.isAccessEnabled(),
+      isUsageAccessGranted = appUsageRepo.isUsageAccessGranted(),
       isDefaultLauncher = systemNavigator.isDefaultLauncher(),
     )
   )
 
+  private val usageMetricsSnapshot = MutableStateFlow<Map<String, Pair<Long, Long>>>(emptyMap())
   private val manualGalleryIndex = MutableStateFlow<Int?>(null)
   private var manualHoldUntilMs: Long = 0L
 
   private val tickerFlow = flow {
     if (!enableAutoTicker) {
-      emit(TickerBundle(tick = 0, flipCycle = 0))
+      emit(0 to 0)
       return@flow
     }
     var tick = 0
@@ -86,7 +104,7 @@ class LauncherViewModel(
       if (manualGalleryIndex.value != null && currentTimeMillis() > manualHoldUntilMs) {
         manualGalleryIndex.value = null
       }
-      emit(TickerBundle(tick = tick, flipCycle = tick))
+      emit(tick to tick)
       delay(4500L)
       tick++
     }
@@ -109,11 +127,28 @@ class LauncherViewModel(
     iconPackRepo.applyIconPack(rawApps, packPkg)
   }
 
-  private val tickerWithManualFlow = combine(
+  private val liveFolderSlidesFlow = themeRepo.preferences
+    .map { it.galleryTreeUri }
+    .distinctUntilChanged()
+    .flatMapLatest { treeUri ->
+      galleryMediaRepo.observeLiveFolderImages(treeUri)
+    }
+
+  private val dynamicInputsFlow = combine(
+    liveFolderSlidesFlow,
+    usageMetricsSnapshot,
     tickerFlow,
     manualGalleryIndex,
-  ) { ticker, manual ->
-    ticker to manual
+    overlayState,
+  ) { folderSlides, usage, (tick, flip), manualIdx, overlay ->
+    DynamicInputBundle(
+      liveFolderSlides = folderSlides,
+      usageSnapshot = usage,
+      tickerTick = tick,
+      flipCycle = flip,
+      manualGalleryIndex = manualIdx,
+      overlay = overlay,
+    )
   }
 
   val uiState: StateFlow<LauncherUiState> = combine(
@@ -121,20 +156,35 @@ class LauncherViewModel(
     resolvedAppsFlow,
     themeRepo.preferences,
     telemetryFlow,
-    combine(tickerWithManualFlow, overlayState) { t, o -> t to o },
-  ) { tiles, apps, prefs, telemetry, (tickerPair, overlay) ->
-    val (ticker, manualIdx) = tickerPair
+    dynamicInputsFlow,
+  ) { tiles, apps, prefs, telemetry, dynamic ->
     val byPkg = apps.associateBy { it.packageName }
     val pinnedPkgs = tiles.mapNotNull { it.packageName }.toSet()
 
     val galleryState = buildGallerySlidesUseCase(
       customPaths = prefs.customGalleryPaths,
-      presetSlides = telemetryRepo.galleryPresets,
+      liveFolderSlides = dynamic.liveFolderSlides,
       pinnedSlideId = prefs.pinnedGallerySlideId,
-      manualIndex = manualIdx,
-      tickerTick = ticker.tick,
+      manualIndex = dynamic.manualGalleryIndex,
+      tickerTick = dynamic.tickerTick,
       fileExists = galleryMediaRepo::exists,
     )
+
+    val fgByPkg = dynamic.usageSnapshot.mapValues { it.value.first }
+    val lastUsedByPkg = dynamic.usageSnapshot.mapValues { it.value.second }
+    val rankedUsage = smartLayoutUseCase.rankApps(
+      apps = apps,
+      foregroundTimeByPackage = fgByPkg,
+      lastUsedByPackage = lastUsedByPkg,
+      inAppLaunchCounts = prefs.appLaunchCounts,
+      notificationsByPackage = telemetry.notifications,
+    )
+
+    val resolvedBackdropMedia = if (prefs.useAlbumArtAsBackdrop) {
+      resolveBackdropMedia(telemetry.notifications, prefs.pinnedAlbumArtPackage)
+    } else {
+      null
+    }
 
     LauncherUiState(
       isLoading = false,
@@ -149,15 +199,18 @@ class LauncherViewModel(
       network = telemetry.network,
       storage = telemetry.storage,
       notificationsByPackage = telemetry.notifications,
+      rankedUsageApps = rankedUsage,
       galleryPresets = galleryState.slides,
       currentGalleryIndex = galleryState.activeIndex,
-      liveFlipCycle = ticker.flipCycle,
-      overlay = overlay,
+      liveFlipCycle = dynamic.flipCycle,
+      activeAlbumArtPackage = resolvedBackdropMedia?.first,
+      activeAlbumArtBitmap = resolvedBackdropMedia?.second,
+      overlay = dynamic.overlay,
     )
   }.stateIn(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(5000L),
-    initialValue = LauncherUiState(galleryPresets = telemetryRepo.galleryPresets),
+    initialValue = LauncherUiState(),
   )
 
   init {
@@ -166,7 +219,14 @@ class LauncherViewModel(
       tileRepo.seedInitialLayoutIfEmpty(apps)
       themeRepo.markDefaultsSeeded()
       val packs = iconPackRepo.discoverIconPacks()
-      overlayState.update { it.copy(availableIconPacks = packs) }
+      val usage = appUsageRepo.getWeeklyUsageMetrics()
+      usageMetricsSnapshot.value = usage
+      overlayState.update {
+        it.copy(
+          availableIconPacks = packs,
+          isUsageAccessGranted = appUsageRepo.isUsageAccessGranted(),
+        )
+      }
     }
     viewModelScope.launch {
       appsRepo.observePackageChanges().collect {
@@ -181,16 +241,44 @@ class LauncherViewModel(
     }
   }
 
+  private fun resolveBackdropMedia(
+    notifications: Map<String, ActiveNotificationSummary>,
+    pinnedPackage: String?,
+  ): Pair<String, android.graphics.Bitmap>? {
+    if (!pinnedPackage.isNullOrBlank()) {
+      val pinnedBmp = notifications[pinnedPackage]?.mediaPlayback?.albumArt
+      if (pinnedBmp != null && !pinnedBmp.isRecycled) {
+        return pinnedPackage to pinnedBmp
+      }
+    }
+    val playing = notifications.entries.firstOrNull { (_, summary) ->
+      val media = summary.mediaPlayback
+      media != null && media.isPlaying && media.albumArt != null && !media.albumArt.isRecycled
+    }
+    if (playing != null) {
+      return playing.key to playing.value.mediaPlayback!!.albumArt!!
+    }
+    val anyArt = notifications.entries.firstOrNull { (_, summary) ->
+      val bmp = summary.mediaPlayback?.albumArt
+      bmp != null && !bmp.isRecycled
+    }
+    return anyArt?.let { it.key to it.value.mediaPlayback!!.albumArt!! }
+  }
+
   fun refreshSystemState() {
+    val usageGranted = appUsageRepo.isUsageAccessGranted()
     overlayState.update {
       it.copy(
         isNotificationAccessEnabled = notificationRepo.isAccessEnabled(),
+        isUsageAccessGranted = usageGranted,
         isDefaultLauncher = systemNavigator.isDefaultLauncher(),
       )
     }
     viewModelScope.launch {
       appsRepo.refreshInstalledApps()
       val packs = iconPackRepo.discoverIconPacks()
+      val usage = if (usageGranted) appUsageRepo.getWeeklyUsageMetrics() else emptyMap()
+      usageMetricsSnapshot.value = usage
       overlayState.update { it.copy(availableIconPacks = packs) }
     }
   }
@@ -199,6 +287,9 @@ class LauncherViewModel(
     overlayState.update { state ->
       val next = (listOf(packageName) + state.recentLaunchedPackages.filterNot { it == packageName }).take(8)
       state.copy(recentLaunchedPackages = next)
+    }
+    viewModelScope.launch {
+      themeRepo.incrementAppLaunchCount(packageName)
     }
   }
 
@@ -364,6 +455,32 @@ class LauncherViewModel(
     }
   }
 
+  fun setGalleryTreeUri(treeUriString: String) {
+    val previous = uiState.value.themePreferences.galleryTreeUri
+    if (previous != null && previous != treeUriString) {
+      galleryMediaRepo.releaseTreePermission(previous)
+    }
+    galleryMediaRepo.persistTreePermission(treeUriString)
+    manualGalleryIndex.value = null
+    viewModelScope.launch {
+      themeRepo.setGalleryTreeUri(treeUriString)
+    }
+  }
+
+  fun clearGalleryTreeUri() {
+    val previous = uiState.value.themePreferences.galleryTreeUri
+    if (previous != null) {
+      galleryMediaRepo.releaseTreePermission(previous)
+    }
+    viewModelScope.launch {
+      themeRepo.setGalleryTreeUri(null)
+    }
+  }
+
+  fun openGalleryApp() {
+    systemNavigator.openGalleryApp()
+  }
+
   fun importGalleryPhotos(uriStrings: List<String>) {
     if (uriStrings.isEmpty()) return
     viewModelScope.launch(ioDispatcher) {
@@ -426,8 +543,43 @@ class LauncherViewModel(
     viewModelScope.launch { themeRepo.setShowSmallLabels(show) }
   }
 
+  fun setUseAlbumArtAsBackdrop(enabled: Boolean) {
+    viewModelScope.launch { themeRepo.setUseAlbumArtAsBackdrop(enabled) }
+  }
+
+  fun setPinnedAlbumArtPackage(packageName: String?) {
+    viewModelScope.launch {
+      themeRepo.setPinnedAlbumArtPackage(packageName)
+      if (!packageName.isNullOrBlank()) {
+        themeRepo.setUseAlbumArtAsBackdrop(true)
+      }
+    }
+  }
+
   fun setSelectedIconPack(packageName: String?) {
     viewModelScope.launch { themeRepo.setSelectedIconPack(packageName) }
+  }
+
+  fun applySmartUsageLayout() {
+    viewModelScope.launch {
+      val current = uiState.value.pinnedTiles
+      val ranked = uiState.value.rankedUsageApps
+      val updated = smartLayoutUseCase.resizeAndReorderExisting(current, ranked)
+      if (updated.isNotEmpty()) {
+        tileRepo.replaceAllTiles(updated)
+      }
+    }
+  }
+
+  fun applySmartLayoutFromDefaults() {
+    viewModelScope.launch {
+      val apps = uiState.value.installedApps.ifEmpty { appsRepo.refreshInstalledApps() }
+      val ranked = uiState.value.rankedUsageApps
+      val mosaic = smartLayoutUseCase.buildSmartMosaic(apps, ranked)
+      if (mosaic.isNotEmpty()) {
+        tileRepo.replaceAllTiles(mosaic)
+      }
+    }
   }
 
   fun resetDefaultLayout() {
@@ -439,6 +591,14 @@ class LauncherViewModel(
 
   fun openNotificationListenerSettings() {
     systemNavigator.openNotificationListenerSettings()
+  }
+
+  fun openUsageAccessSettings() {
+    systemNavigator.openUsageAccessSettings()
+  }
+
+  fun openGitHubReference() {
+    systemNavigator.openUrl(GITHUB_REPO_URL)
   }
 
   fun dismissDefaultLauncherPrompt() {

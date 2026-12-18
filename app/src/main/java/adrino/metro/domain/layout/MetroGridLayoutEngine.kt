@@ -14,12 +14,12 @@ data class MetroGridLayoutResult(
 )
 
 /**
- * Packs Windows Phone 8.1 tiles (Small 1x1, Medium 2x2, Wide 4x2) into a 4-column grid
- * using a deterministic top-left first-fit bin-packing algorithm so asymmetric square and
- * rectangular tiles fill gaps cleanly without overlap.
+ * Packs Windows Phone 8.1 tiles (Small 1x1, Medium 2x2, Wide 4x2, Full 6x2) into a 6-column grid
+ * so three Medium tiles sit side-by-side in a single row (2 + 2 + 2 = 6), a Wide tile pairs
+ * cleanly with one Medium tile (4 + 2 = 6), and Full banners span the entire width cleanly.
  */
 object MetroGridLayoutEngine {
-  const val COLUMNS = 4
+  const val COLUMNS = 6
 
   fun layout(tiles: List<PinnedTile>): MetroGridLayoutResult {
     if (tiles.isEmpty()) return MetroGridLayoutResult(emptyList(), 0)

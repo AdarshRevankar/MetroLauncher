@@ -12,15 +12,24 @@ enum class TileKind {
   LAUNCHER_SETTINGS,
 }
 
+/**
+ * Tile sizes mapped onto a 6-column Windows Phone 8.1 grid so users can place:
+ * - 6 Small (1x1) tiles across
+ * - 3 Medium (2x2) tiles side-by-side
+ * - 1 Wide (4x2) + 1 Medium (2x2) side-by-side
+ * - 1 Full (6x2) banner spanning the full row
+ */
 enum class TileSize(val cols: Int, val rows: Int, val label: String) {
   SMALL(1, 1, "Small"),
   MEDIUM(2, 2, "Medium"),
-  WIDE(4, 2, "Wide");
+  WIDE(4, 2, "Wide"),
+  FULL(6, 2, "Full");
 
   fun next(): TileSize = when (this) {
     SMALL -> MEDIUM
     MEDIUM -> WIDE
-    WIDE -> SMALL
+    WIDE -> FULL
+    FULL -> SMALL
   }
 }
 
@@ -90,6 +99,27 @@ data class InstalledApp(
     }
 }
 
+data class AppUsageMetric(
+  val packageName: String,
+  val foregroundTimeMs: Long = 0L,
+  val lastTimeUsedMs: Long = 0L,
+  val inAppLaunchCount: Int = 0,
+  val usageScore: Int = 0,
+  val tierLabel: String = "Light",
+  val suggestedSize: TileSize = TileSize.SMALL,
+) {
+  val formattedForegroundTime: String
+    get() {
+      val totalMinutes = (foregroundTimeMs / 60_000L).toInt()
+      if (totalMinutes <= 0) {
+        return if (inAppLaunchCount > 0) "$inAppLaunchCount opens" else "Low activity"
+      }
+      val hours = totalMinutes / 60
+      val mins = totalMinutes % 60
+      return if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+    }
+}
+
 data class MediaPlaybackSummary(
   val trackTitle: String,
   val artist: String,
@@ -140,8 +170,11 @@ data class GalleryPreset(
   val location: String,
   @DrawableRes val drawableRes: Int? = null,
   val customFilePath: String? = null,
+  val contentUriString: String? = null,
+  val timestampMs: Long = 0L,
 ) {
   val isCustom: Boolean get() = !customFilePath.isNullOrBlank()
+  val isLiveFolderItem: Boolean get() = !contentUriString.isNullOrBlank()
 }
 
 data class IconPackInfo(
@@ -159,14 +192,18 @@ enum class MetroThemeMode(val label: String) {
 data class ThemePreferences(
   val themeMode: MetroThemeMode = MetroThemeMode.DARK,
   val accentColorHex: Long = MetroAccents.defaultAccent.hex,
-  val tileGapDp: Int = 8,
+  val tileGapDp: Int = 6,
   val showSmallTileLabels: Boolean = false,
   val selectedIconPackPackage: String? = null,
   val hasSeededDefaults: Boolean = false,
   val hasPromptedDefaultLauncher: Boolean = false,
   val hasCompletedOnboarding: Boolean = false,
   val customGalleryPaths: List<String> = emptyList(),
+  val galleryTreeUri: String? = null,
   val pinnedGallerySlideId: String? = null,
+  val useAlbumArtAsBackdrop: Boolean = true,
+  val pinnedAlbumArtPackage: String? = null,
+  val appLaunchCounts: Map<String, Int> = emptyMap(),
 ) {
   val isLightTheme: Boolean
     get() = themeMode == MetroThemeMode.LIGHT

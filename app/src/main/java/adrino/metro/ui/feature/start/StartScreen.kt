@@ -73,6 +73,7 @@ fun StartScreen(
   onMoveTileEarlier: (Long) -> Unit,
   onMoveTileLater: (Long) -> Unit,
   onStepGalleryPreview: (Int) -> Unit,
+  onToggleAlbumArtBackdrop: (String) -> Unit,
   onExitEditMode: () -> Unit,
   onOpenAllApps: () -> Unit,
   onOpenSettings: () -> Unit,
@@ -83,11 +84,13 @@ fun StartScreen(
   val gap = uiState.themePreferences.tileGapDp.dp
   val scrollState = rememberScrollState()
   val bgInteraction = remember { MutableInteractionSource() }
+  val hasBackdrop = uiState.themePreferences.themeMode == MetroThemeMode.TRANSLUCENT ||
+    uiState.activeAlbumArtBitmap != null
 
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background),
+      .background(if (hasBackdrop) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background),
   ) {
     Column(
       modifier = Modifier
@@ -100,9 +103,10 @@ fun StartScreen(
           onClick = onExitEditMode,
         )
         .verticalScroll(scrollState)
-        .padding(horizontal = 16.dp),
+        .padding(horizontal = 14.dp),
     ) {
-      Spacer(modifier = Modifier.height(10.dp))
+      // Generous Windows Phone 8.1 top breathing space below status bar
+      Spacer(modifier = Modifier.height(34.dp))
 
       if (isEditMode) {
         Row(
@@ -243,7 +247,7 @@ fun StartScreen(
                   liveFlipCycle = uiState.liveFlipCycle,
                   globalAccentColor = MaterialTheme.colorScheme.primary,
                   showSmallLabels = uiState.themePreferences.showSmallTileLabels,
-                  isTranslucentMode = uiState.themePreferences.themeMode == MetroThemeMode.TRANSLUCENT,
+                  isTranslucentMode = hasBackdrop,
                   isEditMode = isEditMode,
                   isSelectedInEdit = uiState.overlay.selectedEditTileId == tile.id,
                   onTap = { bounds -> onTileTap(tile, bounds) },
@@ -334,8 +338,19 @@ fun StartScreen(
       modifier = Modifier.align(Alignment.BottomCenter),
     ) {
       if (selectedEditTile != null) {
+        val selectedPkg = selectedEditTile.packageName
+        val hasArt = selectedPkg != null &&
+          uiState.notificationsByPackage[selectedPkg]?.mediaPlayback?.albumArt != null
+        val isPinnedBackdrop = selectedPkg != null &&
+          uiState.themePreferences.useAlbumArtAsBackdrop &&
+          uiState.themePreferences.pinnedAlbumArtPackage == selectedPkg
         TileEditControlBar(
           tile = selectedEditTile,
+          hasLiveAlbumArt = hasArt,
+          isAlbumArtPinned = isPinnedBackdrop,
+          onToggleAlbumArtBackdrop = {
+            if (selectedPkg != null) onToggleAlbumArtBackdrop(selectedPkg)
+          },
           onSelectSize = { size -> onSetTileSize(selectedEditTile.id, size) },
           onMoveEarlier = { onMoveTileEarlier(selectedEditTile.id) },
           onMoveLater = { onMoveTileLater(selectedEditTile.id) },

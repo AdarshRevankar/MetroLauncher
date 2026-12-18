@@ -53,6 +53,9 @@ import adrino.metro.ui.theme.MetroPureWhite
 fun TileInspectorScreen(
   tile: PinnedTile,
   globalAccentColor: Color,
+  hasLiveAlbumArt: Boolean,
+  isAlbumArtPinnedAsBackdrop: Boolean,
+  onToggleAlbumArtBackdrop: () -> Unit,
   onSave: (
     customLabel: String,
     tileSize: TileSize,
@@ -114,14 +117,16 @@ fun TileInspectorScreen(
     Spacer(modifier = Modifier.height(16.dp))
 
     val previewW = when (selectedSize) {
-      TileSize.SMALL -> 88.dp
-      TileSize.MEDIUM -> 148.dp
-      TileSize.WIDE -> 264.dp
+      TileSize.SMALL -> 64.dp
+      TileSize.MEDIUM -> 112.dp
+      TileSize.WIDE -> 208.dp
+      TileSize.FULL -> 288.dp
     }
     val previewH = when (selectedSize) {
-      TileSize.SMALL -> 88.dp
-      TileSize.MEDIUM -> 148.dp
-      TileSize.WIDE -> 132.dp
+      TileSize.SMALL -> 64.dp
+      TileSize.MEDIUM -> 112.dp
+      TileSize.WIDE -> 112.dp
+      TileSize.FULL -> 104.dp
     }
 
     Box(
@@ -182,27 +187,35 @@ fun TileInspectorScreen(
       color = MaterialTheme.colorScheme.primary,
     )
     Spacer(modifier = Modifier.height(8.dp))
-    Row(
+    Column(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      TileSize.entries.forEach { size ->
-        val active = size == selectedSize
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .height(48.dp)
-            .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (active) MetroPureWhite else MaterialTheme.colorScheme.outline)
-            .clickable { selectedSize = size }
-            .testTag("inspector_size_${size.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
+      TileSize.entries.chunked(2).forEach { rowSizes ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text(
-            text = "${size.label} (${size.cols}x${size.rows})",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (active) MetroPureWhite else MaterialTheme.colorScheme.onSurface,
-          )
+          rowSizes.forEach { size ->
+            val active = size == selectedSize
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                .border(1.dp, if (active) MetroPureWhite else MaterialTheme.colorScheme.outline)
+                .clickable { selectedSize = size }
+                .testTag("inspector_size_${size.name.lowercase()}"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "${size.label} (${size.cols}×${size.rows})",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) MetroPureWhite else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+              )
+            }
+          }
         }
       }
     }
@@ -330,6 +343,30 @@ fun TileInspectorScreen(
       }
     }
 
+    if (hasLiveAlbumArt) {
+      Spacer(modifier = Modifier.height(14.dp))
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .border(1.5.dp, MaterialTheme.colorScheme.primary)
+          .background(
+            if (isAlbumArtPinnedAsBackdrop) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+          )
+          .clickable(onClick = onToggleAlbumArtBackdrop)
+          .testTag("inspector_album_art_backdrop_button"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = if (isAlbumArtPinnedAsBackdrop) "album art wallpaper active • tap to clear"
+          else "use live album art as wallpaper",
+          style = MaterialTheme.typography.titleMedium,
+          color = if (isAlbumArtPinnedAsBackdrop) MetroPureWhite else MaterialTheme.colorScheme.onBackground,
+        )
+      }
+    }
+
     if (tile.tileKind == TileKind.LIVE_GALLERY) {
       Spacer(modifier = Modifier.height(14.dp))
       Box(
@@ -343,7 +380,7 @@ fun TileInspectorScreen(
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = "add photos & pick live preview",
+          text = "connect gallery folder & live preview",
           style = MaterialTheme.typography.titleMedium,
           color = MaterialTheme.colorScheme.onBackground,
         )

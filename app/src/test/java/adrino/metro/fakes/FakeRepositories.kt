@@ -14,6 +14,7 @@ import adrino.metro.domain.model.StorageTelemetry
 import adrino.metro.domain.model.ThemePreferences
 import adrino.metro.domain.model.TileKind
 import adrino.metro.domain.model.TileSize
+import adrino.metro.domain.repository.AppUsageRepository
 import adrino.metro.domain.repository.GalleryMediaRepository
 import adrino.metro.domain.repository.IconPackRepository
 import adrino.metro.domain.repository.InstalledAppsRepository
@@ -141,6 +142,12 @@ class FakeTileRepository(initial: List<PinnedTile> = emptyList()) : TileReposito
     state.value = emptyList()
     seedInitialLayoutIfEmpty(installedApps)
   }
+
+  override suspend fun replaceAllTiles(tiles: List<PinnedTile>) {
+    state.value = tiles.mapIndexed { idx, tile ->
+      tile.copy(id = if (tile.id == 0L) nextId++ else tile.id, sortOrder = idx)
+    }
+  }
 }
 
 class FakeThemePreferencesRepository(
@@ -203,6 +210,26 @@ class FakeThemePreferencesRepository(
   override suspend fun setPinnedGallerySlideId(slideId: String?) {
     state.update { it.copy(pinnedGallerySlideId = slideId?.takeIf { id -> id.isNotBlank() }) }
   }
+
+  override suspend fun setGalleryTreeUri(uri: String?) {
+    state.update { it.copy(galleryTreeUri = uri?.takeIf { u -> u.isNotBlank() }) }
+  }
+
+  override suspend fun setUseAlbumArtAsBackdrop(enabled: Boolean) {
+    state.update { it.copy(useAlbumArtAsBackdrop = enabled) }
+  }
+
+  override suspend fun setPinnedAlbumArtPackage(packageName: String?) {
+    state.update { it.copy(pinnedAlbumArtPackage = packageName?.takeIf { p -> p.isNotBlank() }) }
+  }
+
+  override suspend fun incrementAppLaunchCount(packageName: String) {
+    state.update { prefs ->
+      val next = prefs.appLaunchCounts.toMutableMap()
+      next[packageName] = (next[packageName] ?: 0) + 1
+      prefs.copy(appLaunchCounts = next)
+    }
+  }
 }
 
 class FakeInstalledAppsRepository(
@@ -252,13 +279,7 @@ class FakeIconPackRepository(
   }
 }
 
-class FakeSystemTelemetryRepository(
-  override val galleryPresets: List<GalleryPreset> = listOf(
-    GalleryPreset("alpine", "Glacial Sunrise", "Alpine Ridge", drawableRes = 1),
-    GalleryPreset("aurora", "Northern Lights", "Arctic Fjord", drawableRes = 2),
-    GalleryPreset("coast", "Basalt Twilight", "Volcanic Coast", drawableRes = 3),
-  ),
-) : SystemTelemetryRepository {
+class FakeSystemTelemetryRepository : SystemTelemetryRepository {
   val clockFlow = MutableStateFlow(ClockSnapshot("09:42", "15", "AM", "Friday", "December 18", "2026", "18"))
   val batteryFlow = MutableStateFlow(BatteryTelemetry(82, false, 29.5f))
   val networkFlow = MutableStateFlow(NetworkTelemetry(true, "Wi-Fi", "Connected"))
@@ -281,6 +302,9 @@ class FakeNotificationRepository(
 class FakeGalleryMediaRepository : GalleryMediaRepository {
   val existingFiles = mutableSetOf<String>()
   val deletedFiles = mutableListOf<String>()
+  val liveFolderFlow = MutableStateFlow<List<GalleryPreset>>(emptyList())
+  var persistedTreeUri: String? = null
+  var releasedTreeUri: String? = null
   var nextImportedPaths: List<String> = emptyList()
 
   override fun exists(path: String): Boolean = path in existingFiles
@@ -297,6 +321,27 @@ class FakeGalleryMediaRepository : GalleryMediaRepository {
     deletedFiles += path
     return existingFiles.remove(path)
   }
+
+  override fun observeLiveFolderImages(treeUriString: String?): Flow<List<GalleryPreset>> =
+    if (treeUriString.isNullOrBlank()) MutableStateFlow(emptyList()) else liveFolderFlow
+
+  override fun persistTreePermission(treeUriString: String): Boolean {
+    persistedTreeUri = treeUriString
+    return true
+  }
+
+  override fun releaseTreePermission(treeUriString: String) {
+    releasedTreeUri = treeUriString
+  }
+}
+
+class FakeAppUsageRepository(
+  var accessGranted: Boolean = false,
+  var metrics: Map<String, Pair<Long, Long>> = emptyMap(),
+) : AppUsageRepository {
+  override fun isUsageAccessGranted(): Boolean = accessGranted
+  override suspend fun getWeeklyUsageMetrics(): Map<String, Pair<Long, Long>> =
+    if (accessGranted) metrics else emptyMap()
 }
 
 class FakeSystemNavigator(
@@ -307,6 +352,9 @@ class FakeSystemNavigator(
   var clockCalls = 0
   var batteryCalls = 0
   var notificationSettingsCalls = 0
+  var galleryAppCalls = 0
+  var usageSettingsCalls = 0
+  val openedUrls = mutableListOf<String>()
 
   override fun isDefaultLauncher(): Boolean = defaultLauncher
 
@@ -322,5 +370,20 @@ class FakeSystemNavigator(
 
   override fun openNotificationListenerSettings() {
     notificationSettingsCalls++
+  }
+
+  override fun openGalleryApp(): Boolean {
+    galleryAppCalls++
+    return true
+  }
+
+  override fun openUsageAccessSettings(): Boolean {
+    usageSettingsCalls++
+    return true
+  }
+
+  override fun openUrl(url: String): Boolean {
+    openedUrls += url
+    return true
   }
 }

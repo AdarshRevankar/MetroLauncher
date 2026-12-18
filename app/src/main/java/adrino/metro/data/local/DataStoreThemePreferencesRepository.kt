@@ -34,6 +34,10 @@ class DataStoreThemePreferencesRepository(
     val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
     val CUSTOM_GALLERY_PATHS = stringPreferencesKey("custom_gallery_paths")
     val PINNED_GALLERY_SLIDE_ID = stringPreferencesKey("pinned_gallery_slide_id")
+    val GALLERY_TREE_URI = stringPreferencesKey("gallery_tree_uri")
+    val USE_ALBUM_ART_AS_BACKDROP = booleanPreferencesKey("use_album_art_as_backdrop")
+    val PINNED_ALBUM_ART_PACKAGE = stringPreferencesKey("pinned_album_art_package")
+    val APP_LAUNCH_COUNTS = stringPreferencesKey("app_launch_counts")
   }
 
   override val preferences: Flow<ThemePreferences> = context.metroPrefsDataStore.data.map { prefs ->
@@ -51,10 +55,12 @@ class DataStoreThemePreferencesRepository(
       ?.filter { it.isNotEmpty() }
       ?: emptyList()
 
+    val launchCounts = decodeLaunchCounts(prefs[Keys.APP_LAUNCH_COUNTS])
+
     ThemePreferences(
       themeMode = resolvedMode,
       accentColorHex = prefs[Keys.ACCENT_COLOR_HEX] ?: MetroAccents.defaultAccent.hex,
-      tileGapDp = prefs[Keys.TILE_GAP_DP] ?: 8,
+      tileGapDp = prefs[Keys.TILE_GAP_DP] ?: 6,
       showSmallTileLabels = prefs[Keys.SHOW_SMALL_LABELS] ?: false,
       selectedIconPackPackage = prefs[Keys.SELECTED_ICON_PACK]?.takeIf { it.isNotBlank() },
       hasSeededDefaults = prefs[Keys.HAS_SEEDED_DEFAULTS] ?: false,
@@ -62,6 +68,10 @@ class DataStoreThemePreferencesRepository(
       hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
       customGalleryPaths = customGallery,
       pinnedGallerySlideId = prefs[Keys.PINNED_GALLERY_SLIDE_ID]?.takeIf { it.isNotBlank() },
+      galleryTreeUri = prefs[Keys.GALLERY_TREE_URI]?.takeIf { it.isNotBlank() },
+      useAlbumArtAsBackdrop = prefs[Keys.USE_ALBUM_ART_AS_BACKDROP] ?: true,
+      pinnedAlbumArtPackage = prefs[Keys.PINNED_ALBUM_ART_PACKAGE]?.takeIf { it.isNotBlank() },
+      appLaunchCounts = launchCounts,
     )
   }
 
@@ -123,7 +133,7 @@ class DataStoreThemePreferencesRepository(
       newPaths.forEach { path ->
         if (path !in current) current.add(0, path)
       }
-      prefs[Keys.CUSTOM_GALLERY_PATHS] = current.take(12).joinToString("|")
+      prefs[Keys.CUSTOM_GALLERY_PATHS] = current.take(24).joinToString("|")
     }
   }
 
@@ -150,5 +160,58 @@ class DataStoreThemePreferencesRepository(
         prefs[Keys.PINNED_GALLERY_SLIDE_ID] = slideId
       }
     }
+  }
+
+  override suspend fun setGalleryTreeUri(uri: String?) {
+    context.metroPrefsDataStore.edit { prefs ->
+      if (uri.isNullOrBlank()) {
+        prefs.remove(Keys.GALLERY_TREE_URI)
+      } else {
+        prefs[Keys.GALLERY_TREE_URI] = uri
+      }
+    }
+  }
+
+  override suspend fun setUseAlbumArtAsBackdrop(enabled: Boolean) {
+    context.metroPrefsDataStore.edit { it[Keys.USE_ALBUM_ART_AS_BACKDROP] = enabled }
+  }
+
+  override suspend fun setPinnedAlbumArtPackage(packageName: String?) {
+    context.metroPrefsDataStore.edit { prefs ->
+      if (packageName.isNullOrBlank()) {
+        prefs.remove(Keys.PINNED_ALBUM_ART_PACKAGE)
+      } else {
+        prefs[Keys.PINNED_ALBUM_ART_PACKAGE] = packageName
+      }
+    }
+  }
+
+  override suspend fun incrementAppLaunchCount(packageName: String) {
+    if (packageName.isBlank()) return
+    context.metroPrefsDataStore.edit { prefs ->
+      val map = decodeLaunchCounts(prefs[Keys.APP_LAUNCH_COUNTS]).toMutableMap()
+      map[packageName] = (map[packageName] ?: 0) + 1
+      prefs[Keys.APP_LAUNCH_COUNTS] = encodeLaunchCounts(map)
+    }
+  }
+
+  private fun decodeLaunchCounts(raw: String?): Map<String, Int> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return raw.split("|")
+      .mapNotNull { entry ->
+        val sep = entry.lastIndexOf(':')
+        if (sep <= 0 || sep == entry.lastIndex) return@mapNotNull null
+        val pkg = entry.substring(0, sep)
+        val count = entry.substring(sep + 1).toIntOrNull() ?: return@mapNotNull null
+        if (count > 0) pkg to count else null
+      }
+      .toMap()
+  }
+
+  private fun encodeLaunchCounts(map: Map<String, Int>): String {
+    return map.entries
+      .sortedByDescending { it.value }
+      .take(40)
+      .joinToString("|") { "${it.key}:${it.value}" }
   }
 }

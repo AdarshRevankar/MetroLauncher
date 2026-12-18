@@ -21,7 +21,7 @@ class RoomTileRepository(private val dao: PinnedTileDao) : TileRepository {
     val initialTiles = mutableListOf<PinnedTileEntity>()
     var order = 0
 
-    // Classic WP 8.1 top mosaic: Clock & Date (2x2) + two Small installed apps + System Stats (2x2) + Wide Live Gallery (4x2)
+    // WP 8.1 6-column mosaic: 3 Medium (2x2) tiles across row 0, Full (6x2) Live Gallery on row 1
     initialTiles += PinnedTileEntity(
       tileKind = TileKind.CLOCK_CALENDAR,
       customLabel = "Clock & Date",
@@ -41,13 +41,22 @@ class RoomTileRepository(private val dao: PinnedTileDao) : TileRepository {
           packageName = app.packageName,
           activityName = app.activityName,
           customLabel = app.label,
-          tileSize = TileSize.SMALL,
+          tileSize = TileSize.MEDIUM,
           useMonochromeIcon = false,
           enableLiveFlip = true,
           sortOrder = order++,
         )
       }
     }
+
+    initialTiles += PinnedTileEntity(
+      tileKind = TileKind.LIVE_GALLERY,
+      customLabel = "Photos",
+      tileSize = TileSize.FULL,
+      useMonochromeIcon = true,
+      enableLiveFlip = true,
+      sortOrder = order++,
+    )
 
     initialTiles += PinnedTileEntity(
       tileKind = TileKind.SYSTEM_STATS,
@@ -58,16 +67,21 @@ class RoomTileRepository(private val dao: PinnedTileDao) : TileRepository {
       sortOrder = order++,
     )
 
-    initialTiles += PinnedTileEntity(
-      tileKind = TileKind.LIVE_GALLERY,
-      customLabel = "Photos",
-      tileSize = TileSize.WIDE,
-      useMonochromeIcon = true,
-      enableLiveFlip = true,
-      sortOrder = order++,
-    )
+    if (appsIterator.hasNext()) {
+      val app = appsIterator.next()
+      initialTiles += PinnedTileEntity(
+        tileKind = TileKind.APP,
+        packageName = app.packageName,
+        activityName = app.activityName,
+        customLabel = app.label,
+        tileSize = TileSize.WIDE,
+        useMonochromeIcon = false,
+        enableLiveFlip = true,
+        sortOrder = order++,
+      )
+    }
 
-    val pattern = listOf(TileSize.MEDIUM, TileSize.SMALL, TileSize.SMALL, TileSize.MEDIUM)
+    val pattern = listOf(TileSize.MEDIUM, TileSize.MEDIUM, TileSize.MEDIUM, TileSize.SMALL, TileSize.SMALL)
     var idx = 0
     while (appsIterator.hasNext() && idx < pattern.size) {
       val app = appsIterator.next()
@@ -87,25 +101,11 @@ class RoomTileRepository(private val dao: PinnedTileDao) : TileRepository {
     initialTiles += PinnedTileEntity(
       tileKind = TileKind.LAUNCHER_SETTINGS,
       customLabel = "Theme & Tiles",
-      tileSize = TileSize.SMALL,
+      tileSize = TileSize.MEDIUM,
       useMonochromeIcon = true,
       enableLiveFlip = false,
       sortOrder = order++,
     )
-
-    if (appsIterator.hasNext()) {
-      val app = appsIterator.next()
-      initialTiles += PinnedTileEntity(
-        tileKind = TileKind.APP,
-        packageName = app.packageName,
-        activityName = app.activityName,
-        customLabel = app.label,
-        tileSize = TileSize.SMALL,
-        useMonochromeIcon = false,
-        enableLiveFlip = true,
-        sortOrder = order++,
-      )
-    }
 
     dao.insertTiles(initialTiles)
   }
@@ -187,5 +187,9 @@ class RoomTileRepository(private val dao: PinnedTileDao) : TileRepository {
     val current = dao.getAllTilesOnce()
     current.forEach { dao.deleteTileById(it.id) }
     seedInitialLayoutIfEmpty(installedApps)
+  }
+
+  override suspend fun replaceAllTiles(tiles: List<PinnedTile>) {
+    dao.replaceAllTiles(tiles.map(TileEntityMapper::toEntity))
   }
 }

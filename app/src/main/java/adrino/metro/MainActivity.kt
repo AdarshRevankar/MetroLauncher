@@ -54,6 +54,7 @@ import adrino.metro.di.AppContainer
 import adrino.metro.di.LauncherViewModelFactory
 import adrino.metro.domain.model.MetroThemeMode
 import adrino.metro.domain.model.TileKind
+import adrino.metro.ui.components.MetroAlbumArtBackdrop
 import adrino.metro.ui.components.MetroEaseOut
 import adrino.metro.ui.components.MetroTileExpandLaunchOverlay
 import adrino.metro.ui.components.MetroTranslucentBackdrop
@@ -173,6 +174,10 @@ private fun MetroLauncherRoot(
   }
 
   val isTranslucent = uiState.themePreferences.themeMode == MetroThemeMode.TRANSLUCENT
+  val isLightTheme = uiState.themePreferences.isLightTheme
+  val hasLiveAlbumArtBackdrop = uiState.activeAlbumArtBitmap != null &&
+    uiState.themePreferences.useAlbumArtAsBackdrop
+  val hasBackdrop = isTranslucent || hasLiveAlbumArtBackdrop
   val accentColor = Color(uiState.themePreferences.accentColorHex)
   val showOnboarding = !uiState.isLoading &&
     uiState.themePreferences.hasSeededDefaults &&
@@ -190,12 +195,21 @@ private fun MetroLauncherRoot(
       .fillMaxSize()
       .background(if (isTranslucent) Color(0xFF0A0C10) else MaterialTheme.colorScheme.background),
   ) {
-    if (isTranslucent) {
-      MetroTranslucentBackdrop(
-        presets = uiState.galleryPresets,
-        currentIndex = uiState.currentGalleryIndex,
-        accentColor = accentColor,
-      )
+    when {
+      hasLiveAlbumArtBackdrop -> {
+        MetroAlbumArtBackdrop(
+          albumArt = uiState.activeAlbumArtBitmap,
+          accentColor = accentColor,
+          isLightTheme = isLightTheme,
+        )
+      }
+      isTranslucent -> {
+        MetroTranslucentBackdrop(
+          presets = uiState.galleryPresets,
+          currentIndex = uiState.currentGalleryIndex,
+          accentColor = accentColor,
+        )
+      }
     }
 
     HorizontalPager(
@@ -250,6 +264,14 @@ private fun MetroLauncherRoot(
           onMoveTileEarlier = viewModel::moveTileEarlier,
           onMoveTileLater = viewModel::moveTileLater,
           onStepGalleryPreview = viewModel::stepGalleryPreview,
+          onToggleAlbumArtBackdrop = { pkg ->
+            val currentPinned = uiState.themePreferences.pinnedAlbumArtPackage
+            if (currentPinned == pkg && uiState.themePreferences.useAlbumArtAsBackdrop) {
+              viewModel.setPinnedAlbumArtPackage(null)
+            } else {
+              viewModel.setPinnedAlbumArtPackage(pkg)
+            }
+          },
           onExitEditMode = viewModel::exitEditMode,
           onOpenAllApps = {
             coroutineScope.launch { pagerState.animateScrollToPage(1) }
@@ -263,7 +285,7 @@ private fun MetroLauncherRoot(
           notificationsByPackage = uiState.notificationsByPackage,
           searchQuery = uiState.overlay.appSearchQuery,
           isJumpGridVisible = uiState.overlay.isJumpGridVisible,
-          isTranslucentMode = isTranslucent,
+          isTranslucentMode = hasBackdrop,
           groupAppsUseCase = container.groupAppsUseCase,
           onSearchQueryChange = viewModel::updateSearchQuery,
           onShowJumpGrid = viewModel::showJumpGrid,
@@ -303,9 +325,22 @@ private fun MetroLauncherRoot(
       exit = scaleOut(targetScale = 1.05f, animationSpec = tween(180)) + fadeOut(tween(170)),
     ) {
       if (inspectingTile != null) {
+        val pkg = inspectingTile.packageName
+        val hasArt = pkg != null &&
+          uiState.notificationsByPackage[pkg]?.mediaPlayback?.albumArt != null
+        val isPinnedArt = pkg != null &&
+          uiState.themePreferences.useAlbumArtAsBackdrop &&
+          uiState.themePreferences.pinnedAlbumArtPackage == pkg
         TileInspectorScreen(
           tile = inspectingTile,
           globalAccentColor = accentColor,
+          hasLiveAlbumArt = hasArt,
+          isAlbumArtPinnedAsBackdrop = isPinnedArt,
+          onToggleAlbumArtBackdrop = {
+            if (pkg != null) {
+              viewModel.setPinnedAlbumArtPackage(if (isPinnedArt) null else pkg)
+            }
+          },
           onSave = { label, size, colorHex, mono, live ->
             viewModel.saveTileCustomization(
               tile = inspectingTile,
@@ -335,7 +370,11 @@ private fun MetroLauncherRoot(
         presets = uiState.galleryPresets,
         initialIndex = uiState.overlay.selectedGalleryIndex,
         pinnedSlideId = uiState.themePreferences.pinnedGallerySlideId,
+        linkedFolderUri = uiState.themePreferences.galleryTreeUri,
         onPinSlide = viewModel::setPinnedGallerySlide,
+        onLinkGalleryFolder = viewModel::setGalleryTreeUri,
+        onUnlinkGalleryFolder = viewModel::clearGalleryTreeUri,
+        onOpenGalleryApp = viewModel::openGalleryApp,
         onAddCustomPhotos = viewModel::importGalleryPhotos,
         onRemoveCustomPhoto = viewModel::removeCustomGalleryPhoto,
         onClose = viewModel::closeGalleryViewer,
@@ -352,20 +391,33 @@ private fun MetroLauncherRoot(
       MetroSettingsScreen(
         preferences = uiState.themePreferences,
         availableIconPacks = uiState.overlay.availableIconPacks,
+        rankedUsageApps = uiState.rankedUsageApps,
+        appsByPackage = uiState.appsByPackage,
+        pinnedPackages = uiState.pinnedPackages,
         isNotificationAccessEnabled = uiState.overlay.isNotificationAccessEnabled,
+        isUsageAccessGranted = uiState.overlay.isUsageAccessGranted,
         isDefaultLauncher = uiState.overlay.isDefaultLauncher,
         onSetThemeMode = viewModel::setThemeMode,
         onSetAccentColor = viewModel::setAccentColor,
         onSetTileGapDp = viewModel::setTileGapDp,
         onSetShowSmallLabels = viewModel::setShowSmallLabels,
+        onSetUseAlbumArtAsBackdrop = viewModel::setUseAlbumArtAsBackdrop,
+        onClearPinnedAlbumArt = { viewModel.setPinnedAlbumArtPackage(null) },
         onSelectIconPack = viewModel::setSelectedIconPack,
         onPinLiveTile = viewModel::pinSystemTile,
+        onPinApp = viewModel::pinApp,
+        onApplySmartUsageLayout = viewModel::applySmartUsageLayout,
+        onApplySmartLayoutFromDefaults = viewModel::applySmartLayoutFromDefaults,
+        onLinkGalleryFolder = viewModel::setGalleryTreeUri,
+        onOpenGalleryApp = viewModel::openGalleryApp,
         onOpenGalleryViewer = {
           viewModel.closeSettings()
           viewModel.openGalleryViewer(uiState.currentGalleryIndex)
         },
         onOpenNotificationSettings = viewModel::openNotificationListenerSettings,
+        onOpenUsageAccessSettings = viewModel::openUsageAccessSettings,
         onOpenDefaultLauncherSettings = { launchDefaultLauncherPicker() },
+        onOpenGitHubReference = viewModel::openGitHubReference,
         onReplayOnboarding = viewModel::reopenOnboarding,
         onResetLayout = viewModel::resetDefaultLayout,
         onClose = viewModel::closeSettings,

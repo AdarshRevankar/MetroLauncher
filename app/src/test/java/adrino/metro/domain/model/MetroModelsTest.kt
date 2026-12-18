@@ -8,10 +8,11 @@ import org.junit.Test
 class MetroModelsTest {
 
   @Test
-  fun `tile size cycles small to medium to wide to small`() {
+  fun `tile size cycles small to medium to wide to full to small`() {
     assertEquals(TileSize.MEDIUM, TileSize.SMALL.next())
     assertEquals(TileSize.WIDE, TileSize.MEDIUM.next())
-    assertEquals(TileSize.SMALL, TileSize.WIDE.next())
+    assertEquals(TileSize.FULL, TileSize.WIDE.next())
+    assertEquals(TileSize.SMALL, TileSize.FULL.next())
   }
 
   @Test
@@ -29,9 +30,11 @@ class MetroModelsTest {
   }
 
   @Test
-  fun `gallery preset detects custom file paths`() {
+  fun `gallery preset detects custom file paths and live folder uris`() {
     assertFalse(GalleryPreset("id", "T", "L", drawableRes = 1).isCustom)
     assertFalse(GalleryPreset("id", "T", "L", customFilePath = "   ").isCustom)
     assertTrue(GalleryPreset("id", "T", "L", customFilePath = "/files/gallery/x.jpg").isCustom)
+    assertTrue(GalleryPreset("id", "T", "L", contentUriString = "content://tree/doc/1").isLiveFolderItem)
+    assertFalse(GalleryPreset("id", "T", "L").isLiveFolderItem)
   }
 }

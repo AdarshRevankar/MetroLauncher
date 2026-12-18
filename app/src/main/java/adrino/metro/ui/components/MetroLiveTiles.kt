@@ -285,8 +285,8 @@ private fun LiveGalleryTileContent(
               )
           )
 
-          if (tile.tileSize != TileSize.SMALL && !isEditMode && presets.size > 1) {
-            // Interactive inline live tile gallery preview controls
+          if ((tile.tileSize == TileSize.WIDE || tile.tileSize == TileSize.FULL) && !isEditMode && presets.size > 1) {
+            // Interactive inline live tile gallery preview controls on Wide/Full tiles with 48dp touch targets
             Row(
               modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -297,7 +297,7 @@ private fun LiveGalleryTileContent(
             ) {
               Box(
                 modifier = Modifier
-                  .size(34.dp)
+                  .size(48.dp)
                   .clickable { onStepPreview(-1) }
                   .testTag("gallery_tile_prev"),
                 contentAlignment = Alignment.Center,
@@ -306,7 +306,7 @@ private fun LiveGalleryTileContent(
                   imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                   contentDescription = "Previous photo",
                   tint = MetroPureWhite,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(20.dp),
                 )
               }
               Text(
@@ -317,7 +317,7 @@ private fun LiveGalleryTileContent(
               )
               Box(
                 modifier = Modifier
-                  .size(34.dp)
+                  .size(48.dp)
                   .clickable { onStepPreview(1) }
                   .testTag("gallery_tile_next"),
                 contentAlignment = Alignment.Center,
@@ -326,7 +326,7 @@ private fun LiveGalleryTileContent(
                   imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                   contentDescription = "Next photo",
                   tint = MetroPureWhite,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(20.dp),
                 )
               }
             }
@@ -369,15 +369,53 @@ private fun LiveGalleryTileContent(
             TileBottomLabel(label = tile.customLabel)
           }
         } else {
-          Icon(
-            imageVector = Icons.Filled.PhotoLibrary,
-            contentDescription = tile.customLabel,
-            tint = MetroPureWhite,
+          // Clean WP 8.1 empty state — zero hardcoded dummy images
+          Box(
             modifier = Modifier
-              .size(36.dp)
-              .align(Alignment.Center),
-          )
-          TileBottomLabel(label = tile.customLabel)
+              .fillMaxSize()
+              .padding(if (tile.tileSize == TileSize.SMALL) 6.dp else 12.dp),
+          ) {
+            if (tile.tileSize == TileSize.WIDE || tile.tileSize == TileSize.FULL) {
+              Row(
+                modifier = Modifier.align(Alignment.CenterStart),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.PhotoLibrary,
+                  contentDescription = tile.customLabel,
+                  tint = MetroPureWhite,
+                  modifier = Modifier.size(38.dp),
+                )
+                Column {
+                  Text(
+                    text = tile.customLabel.lowercase(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MetroPureWhite,
+                  )
+                  Text(
+                    text = "Tap to connect your gallery folder or pick photos",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MetroPureWhite.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            } else {
+              Icon(
+                imageVector = Icons.Filled.PhotoLibrary,
+                contentDescription = tile.customLabel,
+                tint = MetroPureWhite,
+                modifier = Modifier
+                  .size(if (tile.tileSize == TileSize.SMALL) 24.dp else 32.dp)
+                  .align(Alignment.Center),
+              )
+              if (tile.tileSize != TileSize.SMALL || showSmallLabels) {
+                TileBottomLabel(label = tile.customLabel)
+              }
+            }
+          }
         }
       }
     },
@@ -462,33 +500,34 @@ private fun ClockCalendarLiveTileContent(
               Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                   text = clock.timeFormatted,
-                  style = MaterialTheme.typography.displayMedium.copy(fontSize = 34.sp),
+                  style = MaterialTheme.typography.displayMedium.copy(fontSize = 26.sp),
                   color = MetroPureWhite,
+                  maxLines = 1,
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Text(
                   text = clock.secondsFormatted,
-                  style = MaterialTheme.typography.labelMedium,
+                  style = MaterialTheme.typography.labelSmall,
                   color = MetroPureWhite.copy(alpha = 0.8f),
-                  modifier = Modifier.padding(bottom = 6.dp),
+                  modifier = Modifier.padding(bottom = 3.dp),
                 )
               }
               Text(
                 text = clock.amPm,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MetroPureWhite.copy(alpha = 0.85f),
               )
             }
             Text(
-              text = "${clock.dayOfWeek}, ${clock.monthDay}",
-              style = MaterialTheme.typography.bodyMedium,
+              text = "${clock.dayOfWeek.take(3)}, ${clock.monthDay}",
+              style = MaterialTheme.typography.labelSmall,
               color = MetroPureWhite,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.align(Alignment.BottomStart),
             )
           }
-          TileSize.WIDE -> {
+          TileSize.WIDE, TileSize.FULL -> {
             Row(
               modifier = Modifier.fillMaxSize(),
               verticalAlignment = Alignment.CenterVertically,
@@ -498,8 +537,11 @@ private fun ClockCalendarLiveTileContent(
                 Row(verticalAlignment = Alignment.Bottom) {
                   Text(
                     text = clock.timeFormatted,
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                      fontSize = if (tile.tileSize == TileSize.FULL) 46.sp else 38.sp,
+                    ),
                     color = MetroPureWhite,
+                    maxLines = 1,
                   )
                   Spacer(modifier = Modifier.width(6.dp))
                   Text(
@@ -513,13 +555,15 @@ private fun ClockCalendarLiveTileContent(
                   text = "${clock.dayOfWeek} • ${clock.monthDay}, ${clock.year}",
                   style = MaterialTheme.typography.bodyLarge,
                   color = MetroPureWhite.copy(alpha = 0.92f),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
               Icon(
                 imageVector = Icons.Filled.Schedule,
                 contentDescription = tile.customLabel,
                 tint = MetroPureWhite.copy(alpha = 0.35f),
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(if (tile.tileSize == TileSize.FULL) 56.dp else 44.dp),
               )
             }
           }
@@ -602,13 +646,18 @@ private fun SystemStatsLiveTileContent(
               imageVector = if (battery.isCharging) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryStd,
               contentDescription = "Battery",
               tint = MetroPureWhite,
-              modifier = Modifier.size(28.dp),
+              modifier = Modifier.size(if (tile.tileSize == TileSize.MEDIUM) 22.dp else 28.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
               text = "${battery.levelPercent}%",
-              style = MaterialTheme.typography.headlineLarge,
+              style = if (tile.tileSize == TileSize.MEDIUM) {
+                MaterialTheme.typography.headlineMedium
+              } else {
+                MaterialTheme.typography.headlineLarge
+              },
               color = MetroPureWhite,
+              maxLines = 1,
             )
           }
           Column(modifier = Modifier.align(Alignment.BottomStart)) {
@@ -742,9 +791,10 @@ private fun AppLiveTileContent(
         modifier = Modifier.fillMaxSize(),
       ) {
         val iconSize = when (tile.tileSize) {
-          TileSize.SMALL -> 36.dp
-          TileSize.MEDIUM -> 52.dp
-          TileSize.WIDE -> 60.dp
+          TileSize.SMALL -> 28.dp
+          TileSize.MEDIUM -> 42.dp
+          TileSize.WIDE -> 52.dp
+          TileSize.FULL -> 60.dp
         }
         if (iconBitmap != null) {
           Image(

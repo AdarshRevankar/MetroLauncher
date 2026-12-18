@@ -88,7 +88,7 @@ object NotificationLiveStore {
       extras?.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
     } else {
       @Suppress("DEPRECATION")
-      extras?.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
+      extras?.getParcelable(Notification.EXTRA_MEDIA_SESSION)
     }
 
     var trackTitle = ""
@@ -154,7 +154,7 @@ object NotificationLiveStore {
       extras?.getParcelable(Notification.EXTRA_PICTURE, Bitmap::class.java)
     } else {
       @Suppress("DEPRECATION")
-      extras?.getParcelable(Notification.EXTRA_PICTURE) as? Bitmap
+      extras?.getParcelable(Notification.EXTRA_PICTURE)
     }
     if (extraPicture != null) return extraPicture
 
@@ -186,7 +186,7 @@ object NotificationLiveStore {
 
   private fun scaleBitmapIfNeeded(src: Bitmap?): Bitmap? {
     if (src == null || src.isRecycled) return null
-    val maxDim = 256
+    val maxDim = 512
     val w = src.width
     val h = src.height
     if (w <= 0 || h <= 0) return null

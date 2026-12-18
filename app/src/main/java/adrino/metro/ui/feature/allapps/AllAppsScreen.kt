@@ -117,7 +117,7 @@ fun AllAppsScreen(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+      .background(if (isTranslucentMode) Color.Transparent else MaterialTheme.colorScheme.background)
       .statusBarsPadding(),
   ) {
     Column(
@@ -125,7 +125,7 @@ fun AllAppsScreen(
         .fillMaxSize()
         .padding(horizontal = 16.dp),
     ) {
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(28.dp))
 
       Row(
         modifier = Modifier.fillMaxWidth(),

@@ -4,6 +4,7 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import adrino.metro.domain.repository.SystemNavigator
@@ -71,6 +72,36 @@ class AndroidSystemNavigator(
       }
       context.startActivity(intent)
     }
+  }
+
+  override fun openGalleryApp(): Boolean {
+    val categoryIntent = Intent(Intent.ACTION_MAIN).apply {
+      addCategory(Intent.CATEGORY_APP_GALLERY)
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+    }
+    if (runCatching { context.startActivity(categoryIntent); true }.getOrDefault(false)) {
+      return true
+    }
+
+    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+      type = "image/*"
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+    }
+    return runCatching { context.startActivity(viewIntent); true }.getOrDefault(false)
+  }
+
+  override fun openUsageAccessSettings(): Boolean {
+    val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+    return runCatching { context.startActivity(intent); true }.getOrDefault(false)
+  }
+
+  override fun openUrl(url: String): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+    return runCatching { context.startActivity(intent); true }.getOrDefault(false)
   }
 
   fun createDefaultLauncherRequestIntent(): Intent {

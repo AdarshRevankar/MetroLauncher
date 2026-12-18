@@ -4,12 +4,14 @@ import android.content.Context
 import adrino.metro.data.local.DataStoreThemePreferencesRepository
 import adrino.metro.data.local.MetroDatabase
 import adrino.metro.data.local.RoomTileRepository
+import adrino.metro.data.system.AndroidAppUsageRepository
 import adrino.metro.data.system.AndroidGalleryMediaRepository
 import adrino.metro.data.system.AndroidIconPackRepository
 import adrino.metro.data.system.AndroidInstalledAppsRepository
 import adrino.metro.data.system.AndroidNotificationRepository
 import adrino.metro.data.system.AndroidSystemNavigator
 import adrino.metro.data.system.AndroidSystemTelemetryRepository
+import adrino.metro.domain.repository.AppUsageRepository
 import adrino.metro.domain.repository.GalleryMediaRepository
 import adrino.metro.domain.repository.IconPackRepository
 import adrino.metro.domain.repository.InstalledAppsRepository
@@ -20,6 +22,7 @@ import adrino.metro.domain.repository.ThemePreferencesRepository
 import adrino.metro.domain.repository.TileRepository
 import adrino.metro.domain.usecase.BuildGallerySlidesUseCase
 import adrino.metro.domain.usecase.GroupAppsUseCase
+import adrino.metro.domain.usecase.SmartLayoutUseCase
 
 /**
  * Dependency injection container supplying singleton repositories and pure domain use cases
@@ -33,10 +36,12 @@ interface AppContainer {
   val systemTelemetryRepository: SystemTelemetryRepository
   val notificationRepository: NotificationRepository
   val galleryMediaRepository: GalleryMediaRepository
+  val appUsageRepository: AppUsageRepository
   val systemNavigator: SystemNavigator
   val androidSystemNavigator: AndroidSystemNavigator
   val groupAppsUseCase: GroupAppsUseCase
   val buildGallerySlidesUseCase: BuildGallerySlidesUseCase
+  val smartLayoutUseCase: SmartLayoutUseCase
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -74,6 +79,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
     AndroidGalleryMediaRepository(appContext)
   }
 
+  override val appUsageRepository: AppUsageRepository by lazy {
+    AndroidAppUsageRepository(appContext)
+  }
+
   override val androidSystemNavigator: AndroidSystemNavigator by lazy {
     AndroidSystemNavigator(appContext)
   }
@@ -87,5 +96,9 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
   override val buildGallerySlidesUseCase: BuildGallerySlidesUseCase by lazy {
     BuildGallerySlidesUseCase()
+  }
+
+  override val smartLayoutUseCase: SmartLayoutUseCase by lazy {
+    SmartLayoutUseCase()
   }
 }

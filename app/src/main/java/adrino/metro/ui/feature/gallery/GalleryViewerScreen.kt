@@ -28,6 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +54,11 @@ fun GalleryViewerScreen(
   presets: List<GalleryPreset>,
   initialIndex: Int,
   pinnedSlideId: String?,
+  linkedFolderUri: String?,
   onPinSlide: (String?) -> Unit,
+  onLinkGalleryFolder: (String) -> Unit,
+  onUnlinkGalleryFolder: () -> Unit,
+  onOpenGalleryApp: () -> Unit,
   onAddCustomPhotos: (List<String>) -> Unit,
   onRemoveCustomPhoto: (String) -> Unit,
   onClose: () -> Unit,
@@ -65,10 +72,18 @@ fun GalleryViewerScreen(
   val scope = rememberCoroutineScope()
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.PickMultipleVisualMedia(6),
+    contract = ActivityResultContracts.PickMultipleVisualMedia(12),
   ) { uris ->
     if (uris.isNotEmpty()) {
       onAddCustomPhotos(uris.map { it.toString() })
+    }
+  }
+
+  val folderPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocumentTree(),
+  ) { treeUri ->
+    if (treeUri != null) {
+      onLinkGalleryFolder(treeUri.toString())
     }
   }
 
@@ -104,13 +119,124 @@ fun GalleryViewerScreen(
           )
         }
       }
+    } else {
+      // Clean empty state when no real gallery folder or photos are connected
+      Column(
+        modifier = Modifier
+          .align(Alignment.Center)
+          .fillMaxWidth()
+          .padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Icon(
+          imageVector = Icons.Filled.PhotoLibrary,
+          contentDescription = "No photos connected",
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(64.dp),
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+          text = "no gallery photos yet",
+          style = MaterialTheme.typography.headlineLarge,
+          color = MetroPureWhite,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+          text = "Connect your DCIM or Pictures folder so your Start tile updates live with real photos — or pick favorites directly.",
+          style = MaterialTheme.typography.bodyLarge,
+          color = MetroPureWhite.copy(alpha = 0.78f),
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .background(MaterialTheme.colorScheme.primary)
+            .clickable { folderPickerLauncher.launch(null) }
+            .padding(horizontal = 16.dp)
+            .testTag("gallery_empty_link_folder_button"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Filled.FolderOpen,
+            contentDescription = "Link gallery folder",
+            tint = MetroPureWhite,
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(modifier = Modifier.width(10.dp))
+          Text(
+            text = "connect gallery folder (live)",
+            style = MaterialTheme.typography.titleMedium,
+            color = MetroPureWhite,
+          )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .border(1.5.dp, MetroPureWhite.copy(alpha = 0.55f))
+              .clickable {
+                photoPickerLauncher.launch(
+                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+              }
+              .padding(horizontal = 10.dp)
+              .testTag("gallery_empty_pick_photos_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.AddPhotoAlternate,
+              contentDescription = "Pick photos",
+              tint = MetroPureWhite,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "pick photos",
+              style = MaterialTheme.typography.labelMedium,
+              color = MetroPureWhite,
+            )
+          }
+          Row(
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .border(1.5.dp, MetroPureWhite.copy(alpha = 0.55f))
+              .clickable(onClick = onOpenGalleryApp)
+              .padding(horizontal = 10.dp)
+              .testTag("gallery_empty_open_app_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.OpenInNew,
+              contentDescription = "Open gallery app",
+              tint = MetroPureWhite,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "open gallery",
+              style = MaterialTheme.typography.labelMedium,
+              color = MetroPureWhite,
+            )
+          }
+        }
+      }
     }
 
     Row(
       modifier = Modifier
         .fillMaxWidth()
         .statusBarsPadding()
-        .padding(horizontal = 12.dp, vertical = 10.dp),
+        .padding(horizontal = 12.dp, vertical = 14.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -127,7 +253,7 @@ fun GalleryViewerScreen(
             tint = MetroPureWhite,
           )
         }
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
           text = "live gallery",
           style = MaterialTheme.typography.headlineMedium,
@@ -135,31 +261,49 @@ fun GalleryViewerScreen(
         )
       }
 
-      Row(
-        modifier = Modifier
-          .height(48.dp)
-          .background(MaterialTheme.colorScheme.primary)
-          .clickable {
-            photoPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-          }
-          .padding(horizontal = 12.dp)
-          .testTag("gallery_add_photos_button"),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(
-          imageVector = Icons.Filled.AddPhotoAlternate,
-          contentDescription = "Add photos",
-          tint = MetroPureWhite,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = "add photos",
-          style = MaterialTheme.typography.labelMedium,
-          color = MetroPureWhite,
-        )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+          modifier = Modifier
+            .size(48.dp)
+            .background(Color.Black.copy(alpha = 0.55f))
+            .border(1.dp, MetroPureWhite.copy(alpha = 0.45f))
+            .clickable { folderPickerLauncher.launch(null) }
+            .testTag("gallery_link_folder_button"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Filled.FolderOpen,
+            contentDescription = "Connect live gallery folder",
+            tint = MetroPureWhite,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+        Row(
+          modifier = Modifier
+            .height(48.dp)
+            .background(MaterialTheme.colorScheme.primary)
+            .clickable {
+              photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+              )
+            }
+            .padding(horizontal = 12.dp)
+            .testTag("gallery_add_photos_button"),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(
+            imageVector = Icons.Filled.AddPhotoAlternate,
+            contentDescription = "Add photos",
+            tint = MetroPureWhite,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "add",
+            style = MaterialTheme.typography.labelMedium,
+            color = MetroPureWhite,
+          )
+        }
       }
     }
 
@@ -185,7 +329,10 @@ fun GalleryViewerScreen(
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
           Row(
             modifier = Modifier
               .height(48.dp)
@@ -229,51 +376,86 @@ fun GalleryViewerScreen(
               )
             }
           }
+
+          Box(
+            modifier = Modifier
+              .height(48.dp)
+              .border(1.dp, MetroPureWhite.copy(alpha = 0.45f))
+              .clickable(onClick = onOpenGalleryApp)
+              .padding(horizontal = 12.dp)
+              .testTag("gallery_open_default_app_button"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "open gallery",
+              style = MaterialTheme.typography.labelMedium,
+              color = MetroPureWhite,
+            )
+          }
+
+          if (!linkedFolderUri.isNullOrBlank()) {
+            Box(
+              modifier = Modifier
+                .height(48.dp)
+                .border(1.dp, MetroPureWhite.copy(alpha = 0.45f))
+                .clickable(onClick = onUnlinkGalleryFolder)
+                .padding(horizontal = 12.dp)
+                .testTag("gallery_unlink_folder_button"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "unlink folder",
+                style = MaterialTheme.typography.labelMedium,
+                color = MetroPureWhite,
+              )
+            }
+          }
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
-
-      Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        presets.forEachIndexed { idx, preset ->
-          val isCurrent = idx == pagerState.currentPage
-          Box(
-            modifier = Modifier
-              .size(64.dp)
-              .border(
-                width = if (isCurrent) 2.5.dp else 1.dp,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MetroPureWhite.copy(alpha = 0.45f),
-              )
-              .clickable {
-                scope.launch { pagerState.animateScrollToPage(idx) }
-              }
-              .testTag("gallery_thumb_$idx"),
-          ) {
-            GallerySlideImage(
-              preset = preset,
-              contentDescription = preset.title,
-              modifier = Modifier.fillMaxSize(),
-            )
-            val path = preset.customFilePath
-            if (path != null) {
-              Box(
-                modifier = Modifier
-                  .align(Alignment.TopEnd)
-                  .size(22.dp)
-                  .background(Color.Black.copy(alpha = 0.78f))
-                  .clickable { onRemoveCustomPhoto(path) }
-                  .testTag("gallery_remove_thumb_$idx"),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.Close,
-                  contentDescription = "Remove custom photo",
-                  tint = MetroPureWhite,
-                  modifier = Modifier.size(13.dp),
+      if (presets.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          presets.forEachIndexed { idx, preset ->
+            val isCurrent = idx == pagerState.currentPage
+            Box(
+              modifier = Modifier
+                .size(64.dp)
+                .border(
+                  width = if (isCurrent) 2.5.dp else 1.dp,
+                  color = if (isCurrent) MaterialTheme.colorScheme.primary else MetroPureWhite.copy(alpha = 0.45f),
                 )
+                .clickable {
+                  scope.launch { pagerState.animateScrollToPage(idx) }
+                }
+                .testTag("gallery_thumb_$idx"),
+            ) {
+              GallerySlideImage(
+                preset = preset,
+                contentDescription = preset.title,
+                modifier = Modifier.fillMaxSize(),
+              )
+              val path = preset.customFilePath
+              if (path != null) {
+                Box(
+                  modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(22.dp)
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .clickable { onRemoveCustomPhoto(path) }
+                    .testTag("gallery_remove_thumb_$idx"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Remove custom photo",
+                    tint = MetroPureWhite,
+                    modifier = Modifier.size(13.dp),
+                  )
+                }
               }
             }
           }

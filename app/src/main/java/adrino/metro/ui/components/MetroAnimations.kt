@@ -1,6 +1,9 @@
 package adrino.metro.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -82,6 +85,36 @@ fun rememberGalleryFileImageBitmap(filePath: String?): ImageBitmap? {
 }
 
 @Composable
+fun rememberGalleryUriImageBitmap(uriString: String?, maxDimPx: Int = 1080): ImageBitmap? {
+  val context = LocalContext.current
+  val bitmapState by produceState<ImageBitmap?>(initialValue = null, key1 = uriString, key2 = maxDimPx) {
+    value = if (uriString.isNullOrBlank()) {
+      null
+    } else {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          val uri = Uri.parse(uriString)
+          val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+          context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+          }
+          val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+          var sample = 1
+          while (maxDim / sample > maxDimPx) {
+            sample *= 2
+          }
+          val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+          context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)?.asImageBitmap()
+          }
+        }.getOrNull()
+      }
+    }
+  }
+  return bitmapState
+}
+
+@Composable
 fun GallerySlideImage(
   preset: GalleryPreset,
   contentDescription: String?,
@@ -89,10 +122,23 @@ fun GallerySlideImage(
   contentScale: ContentScale = ContentScale.Crop,
 ) {
   val customBitmap = rememberGalleryFileImageBitmap(preset.customFilePath)
+  val uriBitmap = if (customBitmap == null) {
+    rememberGalleryUriImageBitmap(preset.contentUriString)
+  } else {
+    null
+  }
   when {
     customBitmap != null -> {
       Image(
         bitmap = customBitmap,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier,
+      )
+    }
+    uriBitmap != null -> {
+      Image(
+        bitmap = uriBitmap,
         contentDescription = contentDescription,
         contentScale = contentScale,
         modifier = modifier,
@@ -282,11 +328,70 @@ fun MetroTranslucentBackdrop(
         .fillMaxSize()
         .background(
           Brush.verticalGradient(
-            colors = listOf(
-              Color.Black.copy(alpha = 0.48f),
-              accentColor.copy(alpha = 0.16f),
-              Color.Black.copy(alpha = 0.62f),
-            )
+            colors = if (activePreset != null) {
+              listOf(
+                Color.Black.copy(alpha = 0.48f),
+                accentColor.copy(alpha = 0.16f),
+                Color.Black.copy(alpha = 0.62f),
+              )
+            } else {
+              listOf(
+                accentColor.copy(alpha = 0.28f),
+                Color(0xFF0B0E14),
+                accentColor.copy(alpha = 0.18f),
+              )
+            }
+          )
+        ),
+    )
+  }
+}
+
+/**
+ * Full-screen atmospheric live homescreen wallpaper derived from active music album art.
+ */
+@Composable
+fun MetroAlbumArtBackdrop(
+  albumArt: Bitmap?,
+  accentColor: Color,
+  isLightTheme: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  if (albumArt == null || albumArt.isRecycled) return
+  val imageBitmap = remember(albumArt) { albumArt.asImageBitmap() }
+  Box(modifier = modifier.fillMaxSize()) {
+    Crossfade(
+      targetState = imageBitmap,
+      animationSpec = tween(durationMillis = 750),
+      label = "albumArtWallpaperFade",
+    ) { bmp ->
+      Image(
+        bitmap = bmp,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+          .fillMaxSize()
+          .blur(32.dp),
+      )
+    }
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(
+          Brush.verticalGradient(
+            colors = if (isLightTheme) {
+              listOf(
+                Color.White.copy(alpha = 0.72f),
+                accentColor.copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.80f),
+              )
+            } else {
+              listOf(
+                Color.Black.copy(alpha = 0.56f),
+                accentColor.copy(alpha = 0.14f),
+                Color.Black.copy(alpha = 0.74f),
+              )
+            }
           )
         ),
     )

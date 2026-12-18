@@ -180,25 +180,33 @@ fun AppActionDialog(
         )
         Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          TileSize.entries.forEach { size ->
-            Box(
-              modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .background(MaterialTheme.colorScheme.primary)
-                .clickable { onPinWithSize(size) }
-                .testTag("pin_size_${size.name.lowercase()}"),
-              contentAlignment = Alignment.Center,
+          TileSize.entries.chunked(2).forEach { rowSizes ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
-                text = size.label.lowercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MetroPureWhite,
-              )
+              rowSizes.forEach { size ->
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable { onPinWithSize(size) }
+                    .testTag("pin_size_${size.name.lowercase()}"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "${size.label.lowercase()} ${size.cols}×${size.rows}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MetroPureWhite,
+                    maxLines = 1,
+                  )
+                }
+              }
             }
           }
         }

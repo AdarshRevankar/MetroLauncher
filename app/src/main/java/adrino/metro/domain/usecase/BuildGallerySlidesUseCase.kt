@@ -8,13 +8,13 @@ data class GallerySlidesState(
 )
 
 /**
- * Pure Kotlin helper that merges custom imported photos with curated scenic presets
+ * Merges live device gallery folder items and user-picked photos (with zero dummy preset images)
  * and resolves the active slide index based on manual override, pin, or live ticker.
  */
 class BuildGallerySlidesUseCase {
   operator fun invoke(
     customPaths: List<String>,
-    presetSlides: List<GalleryPreset>,
+    liveFolderSlides: List<GalleryPreset>,
     pinnedSlideId: String?,
     manualIndex: Int?,
     tickerTick: Int,
@@ -26,8 +26,8 @@ class BuildGallerySlidesUseCase {
         val fileName = fileNameExtractor(path)
         GalleryPreset(
           id = "custom_$fileName",
-          title = "personal photo ${idx + 1}",
-          location = "Device Gallery",
+          title = "gallery photo ${idx + 1}",
+          location = "Picked Photo",
           drawableRes = null,
           customFilePath = path,
         )
@@ -35,7 +35,7 @@ class BuildGallerySlidesUseCase {
         null
       }
     }
-    val allSlides = customSlides + presetSlides
+    val allSlides = (customSlides + liveFolderSlides).distinctBy { it.id }
     val pinnedSlideIndex = pinnedSlideId?.let { pinnedId ->
       allSlides.indexOfFirst { it.id == pinnedId }.takeIf { it >= 0 }
     }

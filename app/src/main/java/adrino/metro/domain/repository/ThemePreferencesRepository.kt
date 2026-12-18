@@ -18,4 +18,8 @@ interface ThemePreferencesRepository {
   suspend fun addCustomGalleryPaths(newPaths: List<String>)
   suspend fun removeCustomGalleryPath(path: String)
   suspend fun setPinnedGallerySlideId(slideId: String?)
+  suspend fun setGalleryTreeUri(uri: String?)
+  suspend fun setUseAlbumArtAsBackdrop(enabled: Boolean)
+  suspend fun setPinnedAlbumArtPackage(packageName: String?)
+  suspend fun incrementAppLaunchCount(packageName: String)
 }

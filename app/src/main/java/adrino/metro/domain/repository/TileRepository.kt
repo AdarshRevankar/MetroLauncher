@@ -20,4 +20,5 @@ interface TileRepository {
   suspend fun moveTileEarlier(tileId: Long)
   suspend fun moveTileLater(tileId: Long)
   suspend fun resetDefaultLayout(installedApps: List<InstalledApp>)
+  suspend fun replaceAllTiles(tiles: List<PinnedTile>)
 }

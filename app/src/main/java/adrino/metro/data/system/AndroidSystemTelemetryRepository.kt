@@ -10,10 +10,8 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Environment
 import android.os.StatFs
-import adrino.metro.R
 import adrino.metro.domain.model.BatteryTelemetry
 import adrino.metro.domain.model.ClockSnapshot
-import adrino.metro.domain.model.GalleryPreset
 import adrino.metro.domain.model.NetworkTelemetry
 import adrino.metro.domain.model.StorageTelemetry
 import adrino.metro.domain.repository.SystemTelemetryRepository
@@ -29,33 +27,6 @@ import kotlinx.coroutines.flow.flow
 class AndroidSystemTelemetryRepository(
   private val context: Context,
 ) : SystemTelemetryRepository {
-
-  override val galleryPresets: List<GalleryPreset> = listOf(
-    GalleryPreset(
-      id = "alpine",
-      title = "Glacial Sunrise",
-      location = "Alpine Ridge",
-      drawableRes = R.drawable.img_gallery_alpine_1796581785654,
-    ),
-    GalleryPreset(
-      id = "aurora",
-      title = "Northern Lights",
-      location = "Arctic Fjord",
-      drawableRes = R.drawable.img_gallery_aurora_1796581785012,
-    ),
-    GalleryPreset(
-      id = "coast",
-      title = "Basalt Twilight",
-      location = "Volcanic Coast",
-      drawableRes = R.drawable.img_gallery_coast_1796581785763,
-    ),
-    GalleryPreset(
-      id = "desert",
-      title = "Amber Dunes",
-      location = "Red Erg",
-      drawableRes = R.drawable.img_gallery_desert_1796581786265,
-    ),
-  )
 
   override fun observeClock(): Flow<ClockSnapshot> = flow {
     val timeFmt = SimpleDateFormat("hh:mm", Locale.getDefault())

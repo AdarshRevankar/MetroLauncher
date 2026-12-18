@@ -1,7 +1,9 @@
 package adrino.metro.ui.state
 
+import android.graphics.Bitmap
 import adrino.metro.domain.layout.MetroGridLayoutResult
 import adrino.metro.domain.model.ActiveNotificationSummary
+import adrino.metro.domain.model.AppUsageMetric
 import adrino.metro.domain.model.BatteryTelemetry
 import adrino.metro.domain.model.ClockSnapshot
 import adrino.metro.domain.model.GalleryPreset
@@ -22,6 +24,7 @@ data class LauncherOverlayState(
   val isSettingsOpen: Boolean = false,
   val isOnboardingForced: Boolean = false,
   val isNotificationAccessEnabled: Boolean = false,
+  val isUsageAccessGranted: Boolean = false,
   val isDefaultLauncher: Boolean = false,
   val availableIconPacks: List<IconPackInfo> = emptyList(),
   val recentLaunchedPackages: List<String> = emptyList(),
@@ -40,8 +43,11 @@ data class LauncherUiState(
   val network: NetworkTelemetry = NetworkTelemetry(),
   val storage: StorageTelemetry = StorageTelemetry(),
   val notificationsByPackage: Map<String, ActiveNotificationSummary> = emptyMap(),
+  val rankedUsageApps: List<AppUsageMetric> = emptyList(),
   val galleryPresets: List<GalleryPreset> = emptyList(),
   val currentGalleryIndex: Int = 0,
   val liveFlipCycle: Int = 0,
+  val activeAlbumArtPackage: String? = null,
+  val activeAlbumArtBitmap: Bitmap? = null,
   val overlay: LauncherOverlayState = LauncherOverlayState(),
 )

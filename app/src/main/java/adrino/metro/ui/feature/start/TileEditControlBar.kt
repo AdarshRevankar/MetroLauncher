@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
@@ -35,6 +37,9 @@ import adrino.metro.ui.theme.MetroPureWhite
 @Composable
 fun TileEditControlBar(
   tile: PinnedTile,
+  hasLiveAlbumArt: Boolean,
+  isAlbumArtPinned: Boolean,
+  onToggleAlbumArtBackdrop: () -> Unit,
   onSelectSize: (TileSize) -> Unit,
   onMoveEarlier: () -> Unit,
   onMoveLater: () -> Unit,
@@ -126,6 +131,36 @@ fun TileEditControlBar(
       }
     }
 
+    if (hasLiveAlbumArt) {
+      Spacer(modifier = Modifier.height(10.dp))
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .background(if (isAlbumArtPinned) MaterialTheme.colorScheme.primary else Color(0xFF1D212B))
+          .border(1.dp, if (isAlbumArtPinned) MetroPureWhite else MaterialTheme.colorScheme.primary)
+          .clickable(onClick = onToggleAlbumArtBackdrop)
+          .padding(horizontal = 12.dp)
+          .testTag("edit_bar_album_art_wallpaper"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+          imageVector = Icons.Filled.Album,
+          contentDescription = "Use album art as wallpaper",
+          tint = MetroPureWhite,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+          text = if (isAlbumArtPinned) "album art wallpaper active • tap to clear" else "use album art as live wallpaper",
+          style = MaterialTheme.typography.labelMedium,
+          color = MetroPureWhite,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+
     Spacer(modifier = Modifier.height(10.dp))
 
     Row(
@@ -134,10 +169,10 @@ fun TileEditControlBar(
     ) {
       TileSize.entries.forEach { size ->
         val active = tile.tileSize == size
-        Box(
+        Column(
           modifier = Modifier
             .weight(1f)
-            .height(48.dp)
+            .height(50.dp)
             .background(if (active) MaterialTheme.colorScheme.primary else Color(0xFF1D212B))
             .border(
               width = if (active) 2.dp else 1.dp,
@@ -145,12 +180,20 @@ fun TileEditControlBar(
             )
             .clickable { onSelectSize(size) }
             .testTag("edit_bar_size_${size.name.lowercase()}"),
-          contentAlignment = Alignment.Center,
+          verticalArrangement = Arrangement.Center,
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Text(
-            text = "${size.label.lowercase()} ${size.cols}x${size.rows}",
+            text = size.label.lowercase(),
             style = MaterialTheme.typography.labelMedium,
             color = MetroPureWhite,
+            maxLines = 1,
+          )
+          Text(
+            text = "${size.cols}×${size.rows}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MetroPureWhite.copy(alpha = 0.8f),
+            maxLines = 1,
           )
         }
       }

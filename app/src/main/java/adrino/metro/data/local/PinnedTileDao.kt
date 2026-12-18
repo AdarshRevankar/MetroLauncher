@@ -37,9 +37,20 @@ interface PinnedTileDao {
   @Query("DELETE FROM pinned_tiles WHERE packageName = :packageName")
   suspend fun deleteByPackageName(packageName: String)
 
+  @Query("DELETE FROM pinned_tiles")
+  suspend fun deleteAllTiles()
+
   @Transaction
   suspend fun swapOrders(first: PinnedTileEntity, second: PinnedTileEntity) {
     updateTile(first.copy(sortOrder = second.sortOrder))
     updateTile(second.copy(sortOrder = first.sortOrder))
+  }
+
+  @Transaction
+  suspend fun replaceAllTiles(tiles: List<PinnedTileEntity>) {
+    deleteAllTiles()
+    if (tiles.isNotEmpty()) {
+      insertTiles(tiles)
+    }
   }
 }

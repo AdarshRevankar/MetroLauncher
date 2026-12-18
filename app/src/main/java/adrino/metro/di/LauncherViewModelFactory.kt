@@ -19,8 +19,10 @@ class LauncherViewModelFactory(
         telemetryRepo = container.systemTelemetryRepository,
         notificationRepo = container.notificationRepository,
         galleryMediaRepo = container.galleryMediaRepository,
+        appUsageRepo = container.appUsageRepository,
         systemNavigator = container.systemNavigator,
         buildGallerySlidesUseCase = container.buildGallerySlidesUseCase,
+        smartLayoutUseCase = container.smartLayoutUseCase,
       ) as T
     }
     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

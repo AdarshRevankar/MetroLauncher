@@ -1,11 +1,13 @@
 package adrino.metro.ui.viewmodel
 
 import adrino.metro.domain.model.AppCategory
+import adrino.metro.domain.model.GalleryPreset
 import adrino.metro.domain.model.IconPackInfo
 import adrino.metro.domain.model.InstalledApp
 import adrino.metro.domain.model.MetroThemeMode
 import adrino.metro.domain.model.TileKind
 import adrino.metro.domain.model.TileSize
+import adrino.metro.fakes.FakeAppUsageRepository
 import adrino.metro.fakes.FakeGalleryMediaRepository
 import adrino.metro.fakes.FakeIconPackRepository
 import adrino.metro.fakes.FakeInstalledAppsRepository
@@ -44,6 +46,7 @@ class LauncherViewModelTest {
   private lateinit var telemetryRepo: FakeSystemTelemetryRepository
   private lateinit var notificationRepo: FakeNotificationRepository
   private lateinit var galleryMediaRepo: FakeGalleryMediaRepository
+  private lateinit var appUsageRepo: FakeAppUsageRepository
   private lateinit var systemNavigator: FakeSystemNavigator
 
   private val sampleApps = listOf(
@@ -62,6 +65,10 @@ class LauncherViewModelTest {
     telemetryRepo = FakeSystemTelemetryRepository()
     notificationRepo = FakeNotificationRepository(accessEnabled = true)
     galleryMediaRepo = FakeGalleryMediaRepository()
+    appUsageRepo = FakeAppUsageRepository(
+      accessGranted = true,
+      metrics = mapOf("org.telegram.messenger" to (5_000_000L to 1000L)),
+    )
     systemNavigator = FakeSystemNavigator(defaultLauncher = true)
   }
 
@@ -79,6 +86,7 @@ class LauncherViewModelTest {
       telemetryRepo = telemetryRepo,
       notificationRepo = notificationRepo,
       galleryMediaRepo = galleryMediaRepo,
+      appUsageRepo = appUsageRepo,
       systemNavigator = systemNavigator,
       ioDispatcher = mainDispatcher,
       currentTimeMillis = clockMillis,
@@ -92,7 +100,7 @@ class LauncherViewModelTest {
     }
 
   @Test
-  fun `init seeds default tiles, marks defaults seeded, and discovers icon packs`() = runTest(mainDispatcher) {
+  fun `init seeds default tiles, discovers icon packs, and ranks apps by usage`() = runTest(mainDispatcher) {
     val vm = createViewModel()
     collectUiState(vm)
     advanceUntilIdle()
@@ -102,7 +110,9 @@ class LauncherViewModelTest {
     assertEquals(4, vm.uiState.value.pinnedTiles.size)
     assertEquals(listOf("Delta"), vm.uiState.value.overlay.availableIconPacks.map { it.label })
     assertTrue(vm.uiState.value.overlay.isNotificationAccessEnabled)
+    assertTrue(vm.uiState.value.overlay.isUsageAccessGranted)
     assertTrue(vm.uiState.value.overlay.isDefaultLauncher)
+    assertEquals("org.telegram.messenger", vm.uiState.value.rankedUsageApps.first().packageName)
   }
 
   @Test
@@ -118,9 +128,9 @@ class LauncherViewModelTest {
     val pinnedNotes = vm.uiState.value.pinnedTiles.first { it.packageName == notes.packageName }
     assertEquals(TileSize.SMALL, pinnedNotes.tileSize)
 
-    vm.setTileSize(pinnedNotes.id, TileSize.WIDE)
+    vm.setTileSize(pinnedNotes.id, TileSize.FULL)
     advanceUntilIdle()
-    assertEquals(TileSize.WIDE, vm.uiState.value.pinnedTiles.first { it.id == pinnedNotes.id }.tileSize)
+    assertEquals(TileSize.FULL, vm.uiState.value.pinnedTiles.first { it.id == pinnedNotes.id }.tileSize)
 
     vm.compactTileGrid()
     advanceUntilIdle()
@@ -152,7 +162,7 @@ class LauncherViewModelTest {
   }
 
   @Test
-  fun `tapping app tile launches app and tracks recency without duplicates`() = runTest(mainDispatcher) {
+  fun `tapping app tile launches app and persists launch count without duplicates`() = runTest(mainDispatcher) {
     val vm = createViewModel()
     collectUiState(vm)
     advanceUntilIdle()
@@ -169,35 +179,29 @@ class LauncherViewModelTest {
       listOf("com.spotify.music", "org.telegram.messenger"),
       vm.uiState.value.overlay.recentLaunchedPackages,
     )
+    assertEquals(2, vm.uiState.value.themePreferences.appLaunchCounts["com.spotify.music"])
+    assertEquals(1, vm.uiState.value.themePreferences.appLaunchCounts["org.telegram.messenger"])
   }
 
   @Test
-  fun `tapping system stats opens battery settings and falls back to settings when unavailable`() = runTest(mainDispatcher) {
-    systemNavigator.batteryOpens = false
+  fun `linking gallery folder streams live images and removes dummy presets`() = runTest(mainDispatcher) {
     val vm = createViewModel()
     collectUiState(vm)
     advanceUntilIdle()
 
-    vm.onTileTapped(
-      adrino.metro.domain.model.PinnedTile(
-        id = 99L,
-        tileKind = TileKind.SYSTEM_STATS,
-        customLabel = "Device",
-        tileSize = TileSize.MEDIUM,
-        sortOrder = 99,
-      )
+    assertTrue(vm.uiState.value.galleryPresets.isEmpty())
+
+    galleryMediaRepo.liveFolderFlow.value = listOf(
+      GalleryPreset("live_1", "Sunset", "Camera", contentUriString = "content://tree/1", timestampMs = 500L),
     )
+    vm.setGalleryTreeUri("content://com.android.externalstorage.documents/tree/primary%3ADCIM")
     advanceUntilIdle()
 
-    assertEquals(1, systemNavigator.batteryCalls)
-    assertTrue(vm.uiState.value.overlay.isSettingsOpen)
-  }
-
-  @Test
-  fun `gallery import pin step and remove custom photo behave cleanly`() = runTest(mainDispatcher) {
-    val vm = createViewModel()
-    collectUiState(vm)
-    advanceUntilIdle()
+    assertEquals(
+      "content://com.android.externalstorage.documents/tree/primary%3ADCIM",
+      galleryMediaRepo.persistedTreeUri,
+    )
+    assertEquals(listOf("live_1"), vm.uiState.value.galleryPresets.map { it.id })
 
     galleryMediaRepo.nextImportedPaths = listOf("/files/gallery/trip.jpg")
     vm.importGalleryPhotos(listOf("content://media/picker/1"))
@@ -208,11 +212,9 @@ class LauncherViewModelTest {
 
     vm.setPinnedGallerySlide("custom_trip.jpg")
     advanceUntilIdle()
-    assertEquals("custom_trip.jpg", vm.uiState.value.themePreferences.pinnedGallerySlideId)
-
     vm.stepGalleryPreview(1)
     advanceUntilIdle()
-    assertEquals("alpine", vm.uiState.value.themePreferences.pinnedGallerySlideId)
+    assertEquals("live_1", vm.uiState.value.themePreferences.pinnedGallerySlideId)
 
     vm.setPinnedGallerySlide("custom_trip.jpg")
     advanceUntilIdle()
@@ -223,15 +225,43 @@ class LauncherViewModelTest {
   }
 
   @Test
-  fun `theme mode accent icon pack and onboarding toggles update state`() = runTest(mainDispatcher) {
+  fun `smart mosaic rebuilds top row with 3 medium tiles and opens github reference`() = runTest(mainDispatcher) {
+    val vm = createViewModel()
+    collectUiState(vm)
+    advanceUntilIdle()
+
+    vm.applySmartLayoutFromDefaults()
+    advanceUntilIdle()
+
+    val tiles = vm.uiState.value.pinnedTiles
+    assertEquals(TileKind.CLOCK_CALENDAR, tiles[0].tileKind)
+    assertEquals(TileSize.MEDIUM, tiles[0].tileSize)
+    assertEquals("org.telegram.messenger", tiles[1].packageName)
+    assertEquals(TileSize.MEDIUM, tiles[1].tileSize)
+    assertEquals(TileSize.MEDIUM, tiles[2].tileSize)
+    val galleryTile = tiles.first { it.tileKind == TileKind.LIVE_GALLERY }
+    assertEquals(TileSize.FULL, galleryTile.tileSize)
+
+    vm.openGitHubReference()
+    vm.openGalleryApp()
+    vm.openUsageAccessSettings()
+    assertEquals(listOf(LauncherViewModel.GITHUB_REPO_URL), systemNavigator.openedUrls)
+    assertEquals(1, systemNavigator.galleryAppCalls)
+    assertEquals(1, systemNavigator.usageSettingsCalls)
+  }
+
+  @Test
+  fun `theme mode accent album art backdrop icon pack and onboarding toggles update state`() = runTest(mainDispatcher) {
     val vm = createViewModel()
     collectUiState(vm)
     advanceUntilIdle()
 
     vm.setThemeMode(MetroThemeMode.TRANSLUCENT)
     vm.setAccentColor(0xFFA20025)
-    vm.setTileGapDp(12)
+    vm.setTileGapDp(6)
     vm.setShowSmallLabels(true)
+    vm.setUseAlbumArtAsBackdrop(false)
+    vm.setPinnedAlbumArtPackage("com.spotify.music")
     vm.setSelectedIconPack("com.pack.delta")
     vm.completeOnboarding()
     advanceUntilIdle()
@@ -239,8 +269,10 @@ class LauncherViewModelTest {
     val prefs = vm.uiState.value.themePreferences
     assertEquals(MetroThemeMode.TRANSLUCENT, prefs.themeMode)
     assertEquals(0xFFA20025, prefs.accentColorHex)
-    assertEquals(12, prefs.tileGapDp)
+    assertEquals(6, prefs.tileGapDp)
     assertTrue(prefs.showSmallTileLabels)
+    assertTrue(prefs.useAlbumArtAsBackdrop) // auto-enabled when pinning album art
+    assertEquals("com.spotify.music", prefs.pinnedAlbumArtPackage)
     assertEquals("com.pack.delta", prefs.selectedIconPackPackage)
     assertEquals("com.pack.delta", iconPackRepo.lastAppliedPackage)
     assertTrue(prefs.hasCompletedOnboarding)

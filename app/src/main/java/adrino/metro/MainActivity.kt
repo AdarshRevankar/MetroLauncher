@@ -18,33 +18,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +40,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -61,9 +47,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,11 +56,13 @@ import adrino.metro.model.MetroThemeMode
 import adrino.metro.model.TileKind
 import adrino.metro.ui.LauncherUiState
 import adrino.metro.ui.LauncherViewModel
+import adrino.metro.ui.components.MetroEaseOut
 import adrino.metro.ui.components.MetroTileExpandLaunchOverlay
 import adrino.metro.ui.components.MetroTranslucentBackdrop
 import adrino.metro.ui.components.TileLaunchTransitionPayload
 import adrino.metro.ui.screens.AllAppsScreen
 import adrino.metro.ui.screens.GalleryViewerScreen
+import adrino.metro.ui.screens.MetroOnboardingScreen
 import adrino.metro.ui.screens.MetroSettingsScreen
 import adrino.metro.ui.screens.StartScreen
 import adrino.metro.ui.screens.TileInspectorScreen
@@ -161,6 +146,17 @@ private fun MetroLauncherRoot(
   val rootView = LocalView.current
   var activeLaunchPayload by remember { mutableStateOf<TileLaunchTransitionPayload?>(null) }
 
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        activeLaunchPayload = null
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
   val defaultLauncherRequester = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartActivityForResult(),
   ) {
@@ -182,12 +178,14 @@ private fun MetroLauncherRoot(
 
   val isTranslucent = uiState.themePreferences.themeMode == MetroThemeMode.TRANSLUCENT
   val accentColor = Color(uiState.themePreferences.accentColorHex)
+  val showOnboarding = !uiState.isLoading &&
+    uiState.themePreferences.hasSeededDefaults &&
+    (!uiState.themePreferences.hasCompletedOnboarding || uiState.overlay.isOnboardingForced)
 
-  // Handle back from All Apps -> Start Screen, and from Edit Mode -> Normal Start
-  BackHandler(enabled = uiState.overlay.selectedEditTileId != null && pagerState.currentPage == 0) {
+  BackHandler(enabled = uiState.overlay.selectedEditTileId != null && pagerState.currentPage == 0 && !showOnboarding) {
     viewModel.exitEditMode()
   }
-  BackHandler(enabled = pagerState.currentPage == 1) {
+  BackHandler(enabled = pagerState.currentPage == 1 && !showOnboarding) {
     coroutineScope.launch { pagerState.animateScrollToPage(0) }
   }
 
@@ -206,7 +204,8 @@ private fun MetroLauncherRoot(
 
     HorizontalPager(
       state = pagerState,
-      userScrollEnabled = uiState.overlay.selectedEditTileId == null &&
+      userScrollEnabled = !showOnboarding &&
+        uiState.overlay.selectedEditTileId == null &&
         uiState.overlay.inspectingTileId == null &&
         !uiState.overlay.isGalleryViewerOpen &&
         !uiState.overlay.isSettingsOpen &&
@@ -222,6 +221,9 @@ private fun MetroLauncherRoot(
             } else {
               val tileColor = tile.accentColorHex?.let { Color(it) } ?: accentColor
               val appIcon = tile.packageName?.let { uiState.appsByPackage[it]?.icon }
+              val mediaArt = tile.packageName?.let {
+                uiState.notificationsByPackage[it]?.mediaPlayback?.albumArt?.asImageBitmap()
+              }
               val fallbackIcon = when (tile.tileKind) {
                 TileKind.LIVE_GALLERY -> Icons.Filled.PhotoLibrary
                 TileKind.CLOCK_CALENDAR -> Icons.Filled.Schedule
@@ -236,6 +238,7 @@ private fun MetroLauncherRoot(
                 startBounds = bounds,
                 tileColor = tileColor,
                 iconBitmap = drawableToImageBitmap(appIcon),
+                albumArtBitmap = mediaArt,
                 fallbackIcon = fallbackIcon,
                 isExternalApp = isExternal,
                 onCommitLaunch = {
@@ -246,10 +249,13 @@ private fun MetroLauncherRoot(
           },
           onTileLongPress = viewModel::onTileLongPressed,
           onCycleTileSize = viewModel::cycleTileSize,
+          onSetTileSize = viewModel::setTileSize,
+          onCompactGrid = viewModel::compactTileGrid,
           onUnpinTile = viewModel::unpinTile,
           onInspectTile = viewModel::openTileInspector,
           onMoveTileEarlier = viewModel::moveTileEarlier,
           onMoveTileLater = viewModel::moveTileLater,
+          onStepGalleryPreview = viewModel::stepGalleryPreview,
           onExitEditMode = viewModel::exitEditMode,
           onOpenAllApps = {
             coroutineScope.launch { pagerState.animateScrollToPage(1) }
@@ -259,6 +265,7 @@ private fun MetroLauncherRoot(
         1 -> AllAppsScreen(
           apps = uiState.installedApps,
           pinnedPackages = uiState.pinnedPackages,
+          recentLaunchedPackages = uiState.overlay.recentLaunchedPackages,
           notificationsByPackage = uiState.notificationsByPackage,
           searchQuery = uiState.overlay.appSearchQuery,
           isJumpGridVisible = uiState.overlay.isJumpGridVisible,
@@ -267,10 +274,15 @@ private fun MetroLauncherRoot(
           onShowJumpGrid = viewModel::showJumpGrid,
           onHideJumpGrid = viewModel::hideJumpGrid,
           onLaunchApp = { app, bounds ->
+            val mediaArt = uiState.notificationsByPackage[app.packageName]
+              ?.mediaPlayback
+              ?.albumArt
+              ?.asImageBitmap()
             activeLaunchPayload = TileLaunchTransitionPayload(
               startBounds = bounds,
               tileColor = accentColor,
               iconBitmap = drawableToImageBitmap(app.icon),
+              albumArtBitmap = mediaArt,
               fallbackIcon = Icons.Filled.Apps,
               isExternalApp = true,
               onCommitLaunch = {
@@ -291,12 +303,14 @@ private fun MetroLauncherRoot(
       }
     }
 
-    // Tile Customization Inspector Overlay (WP zoom-in transition)
+    // Tile Customization Inspector Overlay (WP zoom + turnstile transition)
     val inspectingTile = uiState.pinnedTiles.find { it.id == uiState.overlay.inspectingTileId }
     AnimatedVisibility(
       visible = inspectingTile != null,
-      enter = scaleIn(initialScale = 0.88f, animationSpec = tween(240)) + fadeIn(tween(200)),
-      exit = scaleOut(targetScale = 1.06f, animationSpec = tween(180)) + fadeOut(tween(180)),
+      enter = scaleIn(initialScale = 0.90f, animationSpec = tween(240, easing = MetroEaseOut)) +
+        slideInHorizontally(tween(240, easing = MetroEaseOut)) { it / 12 } +
+        fadeIn(tween(200)),
+      exit = scaleOut(targetScale = 1.05f, animationSpec = tween(180)) + fadeOut(tween(170)),
     ) {
       if (inspectingTile != null) {
         TileInspectorScreen(
@@ -312,29 +326,40 @@ private fun MetroLauncherRoot(
               enableLiveFlip = live,
             )
           },
+          onOpenGalleryEditor = {
+            viewModel.closeTileInspector()
+            viewModel.exitEditMode()
+            viewModel.openGalleryViewer(uiState.currentGalleryIndex)
+          },
           onDismiss = viewModel::closeTileInspector,
         )
       }
     }
 
-    // Full-Screen Scenic Gallery Viewer Overlay (WP zoom-in transition)
+    // Full-Screen Live Gallery Viewer Overlay (with Photo Picker & Live Preview Pinning)
     AnimatedVisibility(
       visible = uiState.overlay.isGalleryViewerOpen,
-      enter = scaleIn(initialScale = 0.9f, animationSpec = tween(240)) + fadeIn(tween(220)),
+      enter = scaleIn(initialScale = 0.91f, animationSpec = tween(240, easing = MetroEaseOut)) + fadeIn(tween(220)),
       exit = scaleOut(targetScale = 1.05f, animationSpec = tween(180)) + fadeOut(tween(180)),
     ) {
       GalleryViewerScreen(
         presets = uiState.galleryPresets,
         initialIndex = uiState.overlay.selectedGalleryIndex,
+        pinnedSlideId = uiState.themePreferences.pinnedGallerySlideId,
+        onPinSlide = viewModel::setPinnedGallerySlide,
+        onAddCustomPhotos = viewModel::importGalleryPhotos,
+        onRemoveCustomPhoto = viewModel::removeCustomGalleryPhoto,
         onClose = viewModel::closeGalleryViewer,
       )
     }
 
-    // Metro Theme & Launcher Settings Overlay (WP zoom-in transition)
+    // Metro Theme & Launcher Settings Overlay
     AnimatedVisibility(
       visible = uiState.overlay.isSettingsOpen,
-      enter = scaleIn(initialScale = 0.88f, animationSpec = tween(240)) + fadeIn(tween(220)),
-      exit = scaleOut(targetScale = 1.06f, animationSpec = tween(180)) + fadeOut(tween(180)),
+      enter = scaleIn(initialScale = 0.90f, animationSpec = tween(240, easing = MetroEaseOut)) +
+        slideInHorizontally(tween(240, easing = MetroEaseOut)) { it / 10 } +
+        fadeIn(tween(220)),
+      exit = slideOutHorizontally(tween(180)) { it / 12 } + fadeOut(tween(180)),
     ) {
       MetroSettingsScreen(
         preferences = uiState.themePreferences,
@@ -347,10 +372,33 @@ private fun MetroLauncherRoot(
         onSetShowSmallLabels = viewModel::setShowSmallLabels,
         onSelectIconPack = viewModel::setSelectedIconPack,
         onPinLiveTile = viewModel::pinSystemTile,
+        onOpenGalleryViewer = {
+          viewModel.closeSettings()
+          viewModel.openGalleryViewer(uiState.currentGalleryIndex)
+        },
         onOpenNotificationSettings = viewModel::openNotificationListenerSettings,
         onOpenDefaultLauncherSettings = { launchDefaultLauncherPicker() },
+        onReplayOnboarding = viewModel::reopenOnboarding,
         onResetLayout = viewModel::resetDefaultLayout,
         onClose = viewModel::closeSettings,
+      )
+    }
+
+    // Big-Font Windows Phone Onboarding Journey (First Install + Replayable)
+    AnimatedVisibility(
+      visible = showOnboarding,
+      enter = fadeIn(tween(280)),
+      exit = slideOutHorizontally(tween(260, easing = MetroEaseOut)) { -it / 4 } + fadeOut(tween(220)),
+    ) {
+      MetroOnboardingScreen(
+        preferences = uiState.themePreferences,
+        isNotificationAccessEnabled = uiState.overlay.isNotificationAccessEnabled,
+        isDefaultLauncher = uiState.overlay.isDefaultLauncher,
+        onSetThemeMode = viewModel::setThemeMode,
+        onSetAccentColor = viewModel::setAccentColor,
+        onOpenNotificationSettings = viewModel::openNotificationListenerSettings,
+        onRequestDefaultLauncher = { launchDefaultLauncherPicker() },
+        onFinishOnboarding = viewModel::completeOnboarding,
       )
     }
 
@@ -360,106 +408,6 @@ private fun MetroLauncherRoot(
         payload = payload,
         onAnimationFinished = { activeLaunchPayload = null },
       )
-    }
-
-    val shouldAskDefaultLauncher = !uiState.isLoading &&
-      uiState.themePreferences.hasSeededDefaults &&
-      !uiState.themePreferences.hasPromptedDefaultLauncher &&
-      !uiState.overlay.isDefaultLauncher
-
-    if (shouldAskDefaultLauncher) {
-      DefaultLauncherPromptDialog(
-        onSetDefault = {
-          viewModel.dismissDefaultLauncherPrompt()
-          launchDefaultLauncherPicker()
-        },
-        onDismiss = viewModel::dismissDefaultLauncherPrompt,
-      )
-    }
-  }
-}
-
-@Composable
-private fun DefaultLauncherPromptDialog(
-  onSetDefault: () -> Unit,
-  onDismiss: () -> Unit,
-) {
-  Dialog(onDismissRequest = onDismiss) {
-    Surface(
-      color = MaterialTheme.colorScheme.surface,
-      modifier = Modifier
-        .fillMaxWidth()
-        .border(2.dp, MaterialTheme.colorScheme.primary),
-    ) {
-      Column(modifier = Modifier.padding(22.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(
-            modifier = Modifier
-              .size(44.dp)
-              .background(MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Home,
-              contentDescription = "Default Home Launcher",
-              tint = Color.White,
-              modifier = Modifier.size(24.dp),
-            )
-          }
-          Spacer(modifier = Modifier.width(12.dp))
-          Text(
-            text = "set as default home?",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Text(
-          text = "Make MetroTile your default launcher so pressing the Home button brings you right back to your Windows Phone 8.1 Start Screen.",
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .height(48.dp)
-              .border(1.5.dp, MaterialTheme.colorScheme.outline)
-              .clickable(onClick = onDismiss)
-              .testTag("default_launcher_not_now"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "not now",
-              style = MaterialTheme.typography.titleMedium,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-          }
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .height(48.dp)
-              .background(MaterialTheme.colorScheme.primary)
-              .clickable(onClick = onSetDefault)
-              .testTag("default_launcher_set_default"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "set default",
-              style = MaterialTheme.typography.titleMedium,
-              color = Color.White,
-            )
-          }
-        }
-      }
     }
   }
 }

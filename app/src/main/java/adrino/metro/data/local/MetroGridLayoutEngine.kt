@@ -72,4 +72,74 @@ object MetroGridLayoutEngine {
     val maxRow = placed.maxOfOrNull { it.row + it.tile.tileSize.rows } ?: 0
     return MetroGridLayoutResult(placedTiles = placed, totalRows = maxRow)
   }
+
+  /**
+   * Reorders tiles minimally so smaller tiles (Small 1x1, Medium 2x2) fill orphaned holes
+   * left after resizing or unpinning, producing a tighter Windows Phone 8.1 mosaic.
+   */
+  fun compactOrder(tiles: List<PinnedTileEntity>): List<PinnedTileEntity> {
+    if (tiles.size <= 1) return tiles
+    val remaining = tiles.toMutableList()
+    val ordered = mutableListOf<PinnedTileEntity>()
+    val occupied = mutableListOf<BooleanArray>()
+
+    fun ensureRows(neededRows: Int) {
+      while (occupied.size < neededRows) {
+        occupied.add(BooleanArray(COLUMNS))
+      }
+    }
+
+    fun canFit(startCol: Int, startRow: Int, width: Int, height: Int): Boolean {
+      if (startCol + width > COLUMNS) return false
+      ensureRows(startRow + height)
+      for (r in startRow until startRow + height) {
+        for (c in startCol until startCol + width) {
+          if (occupied[r][c]) return false
+        }
+      }
+      return true
+    }
+
+    fun markOccupied(startCol: Int, startRow: Int, width: Int, height: Int) {
+      ensureRows(startRow + height)
+      for (r in startRow until startRow + height) {
+        for (c in startCol until startCol + width) {
+          occupied[r][c] = true
+        }
+      }
+    }
+
+    var row = 0
+    while (remaining.isNotEmpty()) {
+      ensureRows(row + 1)
+      var placedAnyInRow = false
+      var col = 0
+      while (col < COLUMNS && remaining.isNotEmpty()) {
+        if (occupied[row][col]) {
+          col++
+          continue
+        }
+        val candidateIdx = remaining.indexOfFirst { candidate ->
+          val w = candidate.tileSize.cols.coerceAtMost(COLUMNS)
+          val h = candidate.tileSize.rows
+          canFit(col, row, w, h)
+        }
+        if (candidateIdx >= 0) {
+          val picked = remaining.removeAt(candidateIdx)
+          val w = picked.tileSize.cols.coerceAtMost(COLUMNS)
+          val h = picked.tileSize.rows
+          markOccupied(col, row, w, h)
+          ordered += picked.copy(sortOrder = ordered.size)
+          placedAnyInRow = true
+          col += w
+        } else {
+          col++
+        }
+      }
+      if (!placedAnyInRow) {
+        row++
+      }
+    }
+    return ordered
+  }
 }

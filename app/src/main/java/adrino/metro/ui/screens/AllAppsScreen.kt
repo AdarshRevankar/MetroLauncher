@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import adrino.metro.R
 import adrino.metro.model.ActiveNotificationSummary
+import adrino.metro.model.AppCategory
 import adrino.metro.model.InstalledApp
 import adrino.metro.model.TileSize
 import adrino.metro.ui.components.metroPressTilt
@@ -80,10 +81,17 @@ import adrino.metro.ui.components.rememberDrawableImageBitmap
 import adrino.metro.ui.theme.MetroPureWhite
 import kotlinx.coroutines.launch
 
+enum class AllAppsGroupMode(val label: String) {
+  ALPHABETICAL("a-z"),
+  CATEGORIES("groups"),
+  START_AND_LIVE("pinned"),
+}
+
 @Composable
 fun AllAppsScreen(
   apps: List<InstalledApp>,
   pinnedPackages: Set<String>,
+  recentLaunchedPackages: List<String>,
   notificationsByPackage: Map<String, ActiveNotificationSummary>,
   searchQuery: String,
   isJumpGridVisible: Boolean,
@@ -102,29 +110,65 @@ fun AllAppsScreen(
   val listState = rememberLazyListState()
   val coroutineScope = rememberCoroutineScope()
   var selectedAppForMenu by remember { mutableStateOf<InstalledApp?>(null) }
+  var groupMode by remember { mutableStateOf(AllAppsGroupMode.ALPHABETICAL) }
+  var isCategoryJumpVisible by remember { mutableStateOf(false) }
 
   val filteredApps = remember(apps, searchQuery) {
     val q = searchQuery.trim().lowercase()
     if (q.isEmpty()) apps else apps.filter { it.label.lowercase().contains(q) }
   }
 
-  val groupedApps = remember(filteredApps) {
+  val alphabeticalGroups = remember(filteredApps) {
     filteredApps.groupBy { it.sectionKey }.toSortedMap(compareBy { if (it == '#') 'z' + 1 else it })
   }
 
-  // Compute flat item indices for jump grid scrolling
-  val sectionIndexMap = remember(groupedApps) {
+  val categoryGroups = remember(filteredApps) {
+    filteredApps
+      .groupBy { it.category }
+      .toSortedMap(compareBy { it.ordinal })
+  }
+
+  val startLiveSections = remember(filteredApps, pinnedPackages, recentLaunchedPackages, notificationsByPackage) {
+    val activeLive = filteredApps.filter {
+      val notif = notificationsByPackage[it.packageName]
+      notif != null && (notif.count > 0 || notif.mediaPlayback != null)
+    }
+    val recentMap = recentLaunchedPackages.withIndex().associate { it.value to it.index }
+    val recentApps = filteredApps
+      .filter { it.packageName in recentMap }
+      .sortedBy { recentMap[it.packageName] ?: Int.MAX_VALUE }
+    val pinnedApps = filteredApps.filter { it.packageName in pinnedPackages }
+
+    buildList {
+      if (activeLive.isNotEmpty()) add("live & now playing" to activeLive)
+      if (recentApps.isNotEmpty()) add("recently opened" to recentApps)
+      if (pinnedApps.isNotEmpty()) add("pinned to start" to pinnedApps)
+    }
+  }
+
+  val sectionIndexMap = remember(alphabeticalGroups) {
     val map = mutableMapOf<Char, Int>()
     var idx = 0
-    groupedApps.forEach { (letter, sectionApps) ->
+    alphabeticalGroups.forEach { (letter, sectionApps) ->
       map[letter] = idx
       idx += 1 + sectionApps.size
     }
     map
   }
 
-  BackHandler(enabled = isJumpGridVisible) {
+  val categoryIndexMap = remember(categoryGroups) {
+    val map = mutableMapOf<AppCategory, Int>()
+    var idx = 0
+    categoryGroups.forEach { (cat, sectionApps) ->
+      map[cat] = idx
+      idx += 1 + sectionApps.size
+    }
+    map
+  }
+
+  BackHandler(enabled = isJumpGridVisible || isCategoryJumpVisible) {
     onHideJumpGrid()
+    isCategoryJumpVisible = false
   }
 
   Box(
@@ -169,7 +213,45 @@ fun AllAppsScreen(
         )
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(10.dp))
+
+      // Windows Phone Pivot Grouping Strip (a-z | groups | pinned)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        AllAppsGroupMode.entries.forEach { mode ->
+          val active = groupMode == mode
+          Column(
+            modifier = Modifier
+              .clickable {
+                groupMode = mode
+                coroutineScope.launch { listState.scrollToItem(0) }
+              }
+              .padding(vertical = 6.dp)
+              .testTag("apps_group_tab_${mode.name.lowercase()}"),
+          ) {
+            Text(
+              text = mode.label,
+              style = MaterialTheme.typography.headlineMedium.copy(
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
+              ),
+              color = if (active) MaterialTheme.colorScheme.onBackground
+              else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Box(
+              modifier = Modifier
+                .width(42.dp)
+                .height(3.dp)
+                .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent),
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
 
       // Metro Search Input Bar
       Row(
@@ -225,7 +307,13 @@ fun AllAppsScreen(
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      if (groupedApps.isEmpty()) {
+      val hasItems = when (groupMode) {
+        AllAppsGroupMode.ALPHABETICAL -> alphabeticalGroups.isNotEmpty()
+        AllAppsGroupMode.CATEGORIES -> categoryGroups.isNotEmpty()
+        AllAppsGroupMode.START_AND_LIVE -> startLiveSections.isNotEmpty()
+      }
+
+      if (!hasItems) {
         Box(
           modifier = Modifier
             .fillMaxSize()
@@ -233,7 +321,11 @@ fun AllAppsScreen(
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = stringResource(R.string.no_apps_found),
+            text = if (groupMode == AllAppsGroupMode.START_AND_LIVE && searchQuery.isBlank()) {
+              "Launch or pin apps to see live, recent, and Start groups here."
+            } else {
+              stringResource(R.string.no_apps_found)
+            },
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -246,37 +338,125 @@ fun AllAppsScreen(
             .fillMaxSize()
             .navigationBarsPadding(),
         ) {
-          groupedApps.forEach { (letter, sectionApps) ->
-            item(key = "header_$letter") {
-              Box(
-                modifier = Modifier
-                  .padding(top = 12.dp, bottom = 8.dp)
-                  .size(48.dp)
-                  .background(MaterialTheme.colorScheme.primary)
-                  .clickable(onClick = onShowJumpGrid)
-                  .testTag("jump_letter_$letter"),
-                contentAlignment = Alignment.BottomStart,
-              ) {
-                Text(
-                  text = letter.toString(),
-                  style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Light),
-                  color = MetroPureWhite,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+          when (groupMode) {
+            AllAppsGroupMode.ALPHABETICAL -> {
+              alphabeticalGroups.forEach { (letter, sectionApps) ->
+                item(key = "header_$letter") {
+                  Box(
+                    modifier = Modifier
+                      .padding(top = 12.dp, bottom = 8.dp)
+                      .size(48.dp)
+                      .background(MaterialTheme.colorScheme.primary)
+                      .clickable(onClick = onShowJumpGrid)
+                      .testTag("jump_letter_$letter"),
+                    contentAlignment = Alignment.BottomStart,
+                  ) {
+                    Text(
+                      text = letter.toString(),
+                      style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Light),
+                      color = MetroPureWhite,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                  }
+                }
+                items(
+                  items = sectionApps,
+                  key = { "az_${it.packageName}/${it.activityName}" },
+                ) { app ->
+                  AllAppsRow(
+                    app = app,
+                    isPinned = app.packageName in pinnedPackages,
+                    notification = notificationsByPackage[app.packageName],
+                    isTranslucentMode = isTranslucentMode,
+                    onTap = { bounds -> onLaunchApp(app, bounds) },
+                    onLongPressOrMenu = { selectedAppForMenu = app },
+                  )
+                }
               }
             }
-            items(
-              items = sectionApps,
-              key = { "${it.packageName}/${it.activityName}" },
-            ) { app ->
-              AllAppsRow(
-                app = app,
-                isPinned = app.packageName in pinnedPackages,
-                notification = notificationsByPackage[app.packageName],
-                isTranslucentMode = isTranslucentMode,
-                onTap = { bounds -> onLaunchApp(app, bounds) },
-                onLongPressOrMenu = { selectedAppForMenu = app },
-              )
+
+            AllAppsGroupMode.CATEGORIES -> {
+              categoryGroups.forEach { (category, sectionApps) ->
+                item(key = "cat_header_${category.name}") {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(top = 12.dp, bottom = 8.dp)
+                      .height(48.dp)
+                      .background(MaterialTheme.colorScheme.primary)
+                      .clickable { isCategoryJumpVisible = true }
+                      .padding(horizontal = 12.dp)
+                      .testTag("category_header_${category.name.lowercase()}"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = category.label,
+                      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Light),
+                      color = MetroPureWhite,
+                    )
+                    Text(
+                      text = "${sectionApps.size}",
+                      style = MaterialTheme.typography.titleMedium,
+                      color = MetroPureWhite.copy(alpha = 0.85f),
+                    )
+                  }
+                }
+                items(
+                  items = sectionApps,
+                  key = { "cat_${category.name}_${it.packageName}/${it.activityName}" },
+                ) { app ->
+                  AllAppsRow(
+                    app = app,
+                    isPinned = app.packageName in pinnedPackages,
+                    notification = notificationsByPackage[app.packageName],
+                    isTranslucentMode = isTranslucentMode,
+                    onTap = { bounds -> onLaunchApp(app, bounds) },
+                    onLongPressOrMenu = { selectedAppForMenu = app },
+                  )
+                }
+              }
+            }
+
+            AllAppsGroupMode.START_AND_LIVE -> {
+              startLiveSections.forEach { (sectionTitle, sectionApps) ->
+                item(key = "live_header_$sectionTitle") {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(top = 12.dp, bottom = 8.dp)
+                      .height(44.dp)
+                      .background(MaterialTheme.colorScheme.primary)
+                      .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = sectionTitle,
+                      style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Light),
+                      color = MetroPureWhite,
+                    )
+                    Text(
+                      text = "${sectionApps.size}",
+                      style = MaterialTheme.typography.titleMedium,
+                      color = MetroPureWhite.copy(alpha = 0.85f),
+                    )
+                  }
+                }
+                items(
+                  items = sectionApps,
+                  key = { "live_${sectionTitle}_${it.packageName}/${it.activityName}" },
+                ) { app ->
+                  AllAppsRow(
+                    app = app,
+                    isPinned = app.packageName in pinnedPackages,
+                    notification = notificationsByPackage[app.packageName],
+                    isTranslucentMode = isTranslucentMode,
+                    onTap = { bounds -> onLaunchApp(app, bounds) },
+                    onLongPressOrMenu = { selectedAppForMenu = app },
+                  )
+                }
+              }
             }
           }
         }
@@ -299,6 +479,25 @@ fun AllAppsScreen(
           }
         },
         onDismiss = onHideJumpGrid,
+      )
+    }
+
+    // Category Jump Overlay
+    AnimatedVisibility(
+      visible = isCategoryJumpVisible,
+      enter = fadeIn(tween(200)) + scaleIn(initialScale = 1.06f, animationSpec = tween(220)),
+      exit = fadeOut(tween(160)) + scaleOut(targetScale = 1.04f, animationSpec = tween(160)),
+    ) {
+      CategoryJumpOverlay(
+        categories = categoryGroups.mapValues { it.value.size },
+        onSelectCategory = { cat ->
+          isCategoryJumpVisible = false
+          val targetIdx = categoryIndexMap[cat]
+          if (targetIdx != null) {
+            coroutineScope.launch { listState.animateScrollToItem(targetIdx) }
+          }
+        },
+        onDismiss = { isCategoryJumpVisible = false },
       )
     }
 
@@ -397,18 +596,26 @@ private fun AllAppsRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      if (isPinned || (notification != null && notification.count > 0)) {
+      val media = notification?.mediaPlayback
+      val hasMeta = isPinned || media != null || (notification != null && notification.count > 0)
+      if (hasMeta) {
         val meta = buildString {
-          if (isPinned) append("pinned")
-          if (notification != null && notification.count > 0) {
-            if (isNotEmpty()) append(" • ")
-            append("${notification.count} new")
+          if (media != null) {
+            append(if (media.isPlaying) "playing • ${media.trackTitle}" else "paused • ${media.trackTitle}")
+          } else {
+            if (isPinned) append("pinned")
+            if (notification != null && notification.count > 0) {
+              if (isNotEmpty()) append(" • ")
+              append("${notification.count} new")
+            }
           }
         }
         Text(
           text = meta,
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -424,6 +631,56 @@ private fun AllAppsRow(
         contentDescription = "Options for ${app.label}",
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+  }
+}
+
+@Composable
+private fun CategoryJumpOverlay(
+  categories: Map<AppCategory, Int>,
+  onSelectCategory: (AppCategory) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+      .clickable(onClick = onDismiss)
+      .statusBarsPadding()
+      .navigationBarsPadding()
+      .padding(20.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    LazyVerticalGrid(
+      columns = GridCells.Fixed(2),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      items(categories.entries.toList()) { (cat, count) ->
+        Column(
+          modifier = Modifier
+            .height(92.dp)
+            .background(MaterialTheme.colorScheme.primary)
+            .clickable { onSelectCategory(cat) }
+            .padding(12.dp)
+            .testTag("jump_category_${cat.name.lowercase()}"),
+          verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = "$count",
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Light),
+            color = MetroPureWhite.copy(alpha = 0.85f),
+          )
+          Text(
+            text = cat.label,
+            style = MaterialTheme.typography.titleMedium,
+            color = MetroPureWhite,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
     }
   }
 }

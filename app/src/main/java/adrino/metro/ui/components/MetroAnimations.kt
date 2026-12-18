@@ -1,7 +1,9 @@
 package adrino.metro.ui.components
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -39,6 +42,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -52,14 +56,66 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import adrino.metro.model.GalleryPreset
 import adrino.metro.ui.theme.MetroPureWhite
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+val MetroEaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+@Composable
+fun rememberGalleryFileImageBitmap(filePath: String?): ImageBitmap? {
+  val bitmapState by produceState<ImageBitmap?>(initialValue = null, key1 = filePath) {
+    value = if (filePath.isNullOrBlank()) {
+      null
+    } else {
+      withContext(Dispatchers.IO) {
+        runCatching {
+          BitmapFactory.decodeFile(filePath)?.asImageBitmap()
+        }.getOrNull()
+      }
+    }
+  }
+  return bitmapState
+}
+
+@Composable
+fun GallerySlideImage(
+  preset: GalleryPreset,
+  contentDescription: String?,
+  modifier: Modifier = Modifier,
+  contentScale: ContentScale = ContentScale.Crop,
+) {
+  val customBitmap = rememberGalleryFileImageBitmap(preset.customFilePath)
+  when {
+    customBitmap != null -> {
+      Image(
+        bitmap = customBitmap,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier,
+      )
+    }
+    preset.drawableRes != null -> {
+      Image(
+        painter = painterResource(id = preset.drawableRes),
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier,
+      )
+    }
+    else -> {
+      Box(modifier = modifier.background(Color(0xFF181C24)))
+    }
+  }
+}
 
 /**
  * Windows Phone 8.1 signature 3D press tilt effect:
  * Pressing near any edge or corner tilts the tile along that axis in 3D perspective
- * and compresses slightly, springing crisply back on release without consuming clicks.
+ * and compresses crisply, springing back on release without consuming clicks.
  */
 fun Modifier.metroPressTilt(enabled: Boolean = true): Modifier = composed {
   if (!enabled) return@composed this
@@ -81,16 +137,16 @@ fun Modifier.metroPressTilt(enabled: Boolean = true): Modifier = composed {
         val normY = ((down.position.y / h) - 0.5f) * 2f
 
         scope.launch {
-          launch { rotY.animateTo(normX * 7f, tween(90)) }
-          launch { rotX.animateTo(-normY * 7f, tween(90)) }
-          launch { scale.animateTo(0.955f, tween(90)) }
+          launch { rotY.animateTo(normX * 8.5f, tween(80, easing = MetroEaseOut)) }
+          launch { rotX.animateTo(-normY * 8.5f, tween(80, easing = MetroEaseOut)) }
+          launch { scale.animateTo(0.95f, tween(80, easing = MetroEaseOut)) }
         }
 
         waitForUpOrCancellation(pass = PointerEventPass.Initial)
 
         scope.launch {
           val springSpec = spring<Float>(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.68f,
             stiffness = Spring.StiffnessMedium,
           )
           launch { rotX.animateTo(0f, springSpec) }
@@ -100,7 +156,7 @@ fun Modifier.metroPressTilt(enabled: Boolean = true): Modifier = composed {
       }
     }
     .graphicsLayer {
-      cameraDistance = 12f * density
+      cameraDistance = 13f * density
       rotationX = rotX.value
       rotationY = rotY.value
       scaleX = scale.value
@@ -109,7 +165,7 @@ fun Modifier.metroPressTilt(enabled: Boolean = true): Modifier = composed {
 }
 
 /**
- * Windows Phone 8.1 Live Tile vertical 3D flip container.
+ * Windows Phone 8.1 Live Tile vertical 3D flip container with subtle perspective shading.
  */
 @Composable
 fun MetroLiveFlipContainer(
@@ -120,16 +176,18 @@ fun MetroLiveFlipContainer(
 ) {
   val rotation by animateFloatAsState(
     targetValue = if (showBackFace) 180f else 0f,
-    animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
     label = "liveTileFlip",
   )
+  val faceAlpha = (abs(rotation - 90f) / 90f).coerceIn(0.45f, 1f)
 
   Box(
     modifier = modifier
       .fillMaxSize()
       .graphicsLayer {
-        cameraDistance = 14f * density
+        cameraDistance = 15f * density
         rotationX = rotation
+        alpha = faceAlpha
       }
   ) {
     if (rotation <= 90f) {
@@ -161,21 +219,21 @@ fun Modifier.metroEditModeWobble(
   val infinite = rememberInfiniteTransition(label = "wobble")
   val phaseShift = (seedOffset % 5) * 0.45f
   val angle by infinite.animateFloat(
-    initialValue = -1.2f + (phaseShift % 0.4f),
-    targetValue = 1.2f - (phaseShift % 0.4f),
+    initialValue = -1.1f + (phaseShift % 0.35f),
+    targetValue = 1.1f - (phaseShift % 0.35f),
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 260 + (seedOffset % 3) * 45, easing = FastOutSlowInEasing),
+      animation = tween(durationMillis = 270 + (seedOffset % 3) * 40, easing = FastOutSlowInEasing),
       repeatMode = RepeatMode.Reverse,
     ),
     label = "wobbleAngle",
   )
   val scale by animateFloatAsState(
     targetValue = if (isSelected) 1.0f else 0.91f,
-    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
     label = "editScale",
   )
   val alpha by animateFloatAsState(
-    targetValue = if (isSelected) 1f else 0.58f,
+    targetValue = if (isSelected) 1f else 0.56f,
     animationSpec = tween(180),
     label = "editAlpha",
   )
@@ -210,10 +268,9 @@ fun MetroTranslucentBackdrop(
         animationSpec = tween(durationMillis = 900),
         label = "translucentBackdropFade",
       ) { preset ->
-        Image(
-          painter = painterResource(id = preset.drawableRes),
+        GallerySlideImage(
+          preset = preset,
           contentDescription = null,
-          contentScale = ContentScale.Crop,
           modifier = Modifier
             .fillMaxSize()
             .blur(28.dp),
@@ -241,6 +298,7 @@ data class TileLaunchTransitionPayload(
   val startBounds: Rect,
   val tileColor: Color,
   val iconBitmap: ImageBitmap? = null,
+  val albumArtBitmap: ImageBitmap? = null,
   val fallbackIcon: ImageVector? = null,
   val isExternalApp: Boolean = false,
   val onCommitLaunch: () -> Unit,
@@ -248,8 +306,8 @@ data class TileLaunchTransitionPayload(
 
 /**
  * Windows Phone-style app launch animation:
- * Expands the tapped tile from its exact grid coordinates to full screen while zooming
- * the tile icon outward, then triggers the target screen or app launch seamlessly.
+ * Rapidly expands the tapped tile from its grid bounds to full screen while zooming
+ * its emblem/album art, then opens the target app with system animations suppressed.
  */
 @Composable
 fun MetroTileExpandLaunchOverlay(
@@ -262,15 +320,15 @@ fun MetroTileExpandLaunchOverlay(
   LaunchedEffect(payload.id) {
     progress.animateTo(
       targetValue = 1f,
-      animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+      animationSpec = tween(durationMillis = 220, easing = MetroEaseOut),
     )
     payload.onCommitLaunch()
     if (!payload.isExternalApp) {
-      delay(90L)
+      delay(70L)
       onAnimationFinished()
     } else {
-      // Safety fallback in case the external launch keeps this activity visible
-      delay(650L)
+      // Safety fallback in case target activity fails to cover or stays transparent
+      delay(480L)
       onAnimationFinished()
     }
   }
@@ -278,7 +336,7 @@ fun MetroTileExpandLaunchOverlay(
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(Color.Black.copy(alpha = 0.42f * progress.value)),
+      .background(Color.Black.copy(alpha = 0.48f * progress.value)),
   ) {
     val fullWidthPx = with(density) { maxWidth.toPx() }
     val fullHeightPx = with(density) { maxHeight.toPx() }
@@ -292,9 +350,9 @@ fun MetroTileExpandLaunchOverlay(
 
     val widthDp = with(density) { curWidth.toDp() }
     val heightDp = with(density) { curHeight.toDp() }
-    val iconScale = 1f + (0.75f * t)
+    val iconScale = 1f + (0.65f * t)
     val overlayAlpha = if (!payload.isExternalApp && t > 0.85f) {
-      1f - ((t - 0.85f) / 0.15f) * 0.35f
+      1f - ((t - 0.85f) / 0.15f) * 0.4f
     } else {
       1f
     }
@@ -307,25 +365,41 @@ fun MetroTileExpandLaunchOverlay(
         .background(payload.tileColor),
       contentAlignment = Alignment.Center,
     ) {
-      val iconMod = Modifier
-        .size(56.dp)
-        .graphicsLayer {
-          scaleX = iconScale
-          scaleY = iconScale
-        }
-      if (payload.iconBitmap != null) {
+      if (payload.albumArtBitmap != null) {
         Image(
-          bitmap = payload.iconBitmap,
+          bitmap = payload.albumArtBitmap,
           contentDescription = null,
-          modifier = iconMod,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+              alpha = 1f - (t * 0.35f)
+              val bgScale = 1f + (0.12f * t)
+              scaleX = bgScale
+              scaleY = bgScale
+            },
         )
       } else {
-        Icon(
-          imageVector = payload.fallbackIcon ?: Icons.Filled.Apps,
-          contentDescription = null,
-          tint = MetroPureWhite,
-          modifier = iconMod,
-        )
+        val iconMod = Modifier
+          .size(56.dp)
+          .graphicsLayer {
+            scaleX = iconScale
+            scaleY = iconScale
+          }
+        if (payload.iconBitmap != null) {
+          Image(
+            bitmap = payload.iconBitmap,
+            contentDescription = null,
+            modifier = iconMod,
+          )
+        } else {
+          Icon(
+            imageVector = payload.fallbackIcon ?: Icons.Filled.Apps,
+            contentDescription = null,
+            tint = MetroPureWhite,
+            modifier = iconMod,
+          )
+        }
       }
     }
   }

@@ -48,4 +48,21 @@ class MetroGridLayoutEngineTest {
     assertEquals(3, widePlaced.row)
     assertEquals(5, result.totalRows)
   }
+
+  @Test
+  fun `compactOrder fills wide gaps with trailing small tiles`() {
+    val tiles = listOf(
+      tile(1, TileSize.MEDIUM),
+      tile(2, TileSize.WIDE),
+      tile(3, TileSize.SMALL),
+      tile(4, TileSize.SMALL),
+    )
+
+    val compacted = MetroGridLayoutEngine.compactOrder(tiles)
+    val layout = MetroGridLayoutEngine.layout(compacted)
+
+    // Small 3 and Small 4 should tuck into cols 2..3 beside Medium 1 before Wide 2
+    assertEquals(4, layout.placedTiles.size)
+    assertEquals(4, layout.totalRows)
+  }
 }

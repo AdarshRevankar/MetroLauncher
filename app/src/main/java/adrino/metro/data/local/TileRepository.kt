@@ -145,6 +145,19 @@ class TileRepository(private val dao: PinnedTileDao) {
     dao.updateTile(tile)
   }
 
+  suspend fun setTileSize(tileId: Long, newSize: TileSize) {
+    val current = dao.getAllTilesOnce().find { it.id == tileId } ?: return
+    if (current.tileSize != newSize) {
+      dao.updateTile(current.copy(tileSize = newSize))
+    }
+  }
+
+  suspend fun compactGrid() {
+    val current = dao.getAllTilesOnce()
+    val compacted = MetroGridLayoutEngine.compactOrder(current)
+    dao.updateTiles(compacted)
+  }
+
   suspend fun unpinTile(tileId: Long) {
     dao.deleteTileById(tileId)
   }

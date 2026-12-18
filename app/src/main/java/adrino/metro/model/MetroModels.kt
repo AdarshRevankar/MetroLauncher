@@ -1,5 +1,6 @@
 package adrino.metro.model
 
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
 
@@ -21,6 +22,17 @@ enum class TileSize(val cols: Int, val rows: Int, val label: String) {
     MEDIUM -> WIDE
     WIDE -> SMALL
   }
+}
+
+enum class AppCategory(val label: String) {
+  MUSIC_AUDIO("music & audio"),
+  SOCIAL("social & messaging"),
+  VIDEO_PHOTO("media & photo"),
+  GAMES("games"),
+  PRODUCTIVITY("productivity"),
+  MAPS_TRAVEL("maps & travel"),
+  TOOLS("tools & system"),
+  OTHER("other apps"),
 }
 
 data class MetroAccent(
@@ -56,6 +68,7 @@ data class InstalledApp(
   val activityName: String,
   val label: String,
   val icon: Drawable? = null,
+  val category: AppCategory = AppCategory.OTHER,
 ) {
   val sectionKey: Char
     get() {
@@ -64,11 +77,20 @@ data class InstalledApp(
     }
 }
 
+data class MediaPlaybackSummary(
+  val trackTitle: String,
+  val artist: String,
+  val albumTitle: String = "",
+  val albumArt: Bitmap? = null,
+  val isPlaying: Boolean = true,
+)
+
 data class ActiveNotificationSummary(
   val packageName: String,
   val count: Int,
   val latestTitle: String,
   val latestText: String,
+  val mediaPlayback: MediaPlaybackSummary? = null,
 )
 
 data class BatteryTelemetry(
@@ -103,8 +125,11 @@ data class GalleryPreset(
   val id: String,
   val title: String,
   val location: String,
-  @DrawableRes val drawableRes: Int,
-)
+  @DrawableRes val drawableRes: Int? = null,
+  val customFilePath: String? = null,
+) {
+  val isCustom: Boolean get() = !customFilePath.isNullOrBlank()
+}
 
 data class IconPackInfo(
   val packageName: String,
@@ -126,6 +151,9 @@ data class ThemePreferences(
   val selectedIconPackPackage: String? = null,
   val hasSeededDefaults: Boolean = false,
   val hasPromptedDefaultLauncher: Boolean = false,
+  val hasCompletedOnboarding: Boolean = false,
+  val customGalleryPaths: List<String> = emptyList(),
+  val pinnedGallerySlideId: String? = null,
 ) {
   val isLightTheme: Boolean
     get() = themeMode == MetroThemeMode.LIGHT

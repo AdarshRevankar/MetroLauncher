@@ -27,6 +27,9 @@ class ThemePreferencesRepository(private val context: Context) {
     val SELECTED_ICON_PACK = stringPreferencesKey("selected_icon_pack")
     val HAS_SEEDED_DEFAULTS = booleanPreferencesKey("has_seeded_defaults")
     val HAS_PROMPTED_DEFAULT_LAUNCHER = booleanPreferencesKey("has_prompted_default_launcher")
+    val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+    val CUSTOM_GALLERY_PATHS = stringPreferencesKey("custom_gallery_paths")
+    val PINNED_GALLERY_SLIDE_ID = stringPreferencesKey("pinned_gallery_slide_id")
   }
 
   val preferences: Flow<ThemePreferences> = context.metroPrefsDataStore.data.map { prefs ->
@@ -38,6 +41,11 @@ class ThemePreferencesRepository(private val context: Context) {
     } else {
       MetroThemeMode.DARK
     }
+    val customGallery = prefs[Keys.CUSTOM_GALLERY_PATHS]
+      ?.split("|")
+      ?.map { it.trim() }
+      ?.filter { it.isNotEmpty() }
+      ?: emptyList()
 
     ThemePreferences(
       themeMode = resolvedMode,
@@ -47,6 +55,9 @@ class ThemePreferencesRepository(private val context: Context) {
       selectedIconPackPackage = prefs[Keys.SELECTED_ICON_PACK]?.takeIf { it.isNotBlank() },
       hasSeededDefaults = prefs[Keys.HAS_SEEDED_DEFAULTS] ?: false,
       hasPromptedDefaultLauncher = prefs[Keys.HAS_PROMPTED_DEFAULT_LAUNCHER] ?: false,
+      hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+      customGalleryPaths = customGallery,
+      pinnedGallerySlideId = prefs[Keys.PINNED_GALLERY_SLIDE_ID]?.takeIf { it.isNotBlank() },
     )
   }
 
@@ -85,5 +96,55 @@ class ThemePreferencesRepository(private val context: Context) {
 
   suspend fun markDefaultLauncherPrompted() {
     context.metroPrefsDataStore.edit { it[Keys.HAS_PROMPTED_DEFAULT_LAUNCHER] = true }
+  }
+
+  suspend fun setOnboardingCompleted(completed: Boolean) {
+    context.metroPrefsDataStore.edit {
+      it[Keys.HAS_COMPLETED_ONBOARDING] = completed
+      if (completed) {
+        it[Keys.HAS_PROMPTED_DEFAULT_LAUNCHER] = true
+      }
+    }
+  }
+
+  suspend fun addCustomGalleryPaths(newPaths: List<String>) {
+    if (newPaths.isEmpty()) return
+    context.metroPrefsDataStore.edit { prefs ->
+      val current = prefs[Keys.CUSTOM_GALLERY_PATHS]
+        ?.split("|")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.toMutableList()
+        ?: mutableListOf()
+      newPaths.forEach { path ->
+        if (path !in current) current.add(0, path)
+      }
+      prefs[Keys.CUSTOM_GALLERY_PATHS] = current.take(12).joinToString("|")
+    }
+  }
+
+  suspend fun removeCustomGalleryPath(path: String) {
+    context.metroPrefsDataStore.edit { prefs ->
+      val current = prefs[Keys.CUSTOM_GALLERY_PATHS]
+        ?.split("|")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() && it != path }
+        ?: emptyList()
+      if (current.isEmpty()) {
+        prefs.remove(Keys.CUSTOM_GALLERY_PATHS)
+      } else {
+        prefs[Keys.CUSTOM_GALLERY_PATHS] = current.joinToString("|")
+      }
+    }
+  }
+
+  suspend fun setPinnedGallerySlideId(slideId: String?) {
+    context.metroPrefsDataStore.edit { prefs ->
+      if (slideId.isNullOrBlank()) {
+        prefs.remove(Keys.PINNED_GALLERY_SLIDE_ID)
+      } else {
+        prefs[Keys.PINNED_GALLERY_SLIDE_ID] = slideId
+      }
+    }
   }
 }

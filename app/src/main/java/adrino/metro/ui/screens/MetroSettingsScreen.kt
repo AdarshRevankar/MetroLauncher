@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,8 +68,10 @@ fun MetroSettingsScreen(
   onSetShowSmallLabels: (Boolean) -> Unit,
   onSelectIconPack: (String?) -> Unit,
   onPinLiveTile: (TileKind, String, TileSize) -> Unit,
+  onOpenGalleryViewer: () -> Unit,
   onOpenNotificationSettings: () -> Unit,
   onOpenDefaultLauncherSettings: () -> Unit,
+  onReplayOnboarding: () -> Unit,
   onResetLayout: () -> Unit,
   onClose: () -> Unit,
 ) {
@@ -294,14 +297,24 @@ fun MetroSettingsScreen(
     SectionTitle("system & live updates")
     SettingsActionCard(
       icon = Icons.Filled.NotificationsActive,
-      title = "live notification badges",
+      title = "live badges & music cover art",
       subtitle = if (isNotificationAccessEnabled) {
-        "Active — app tiles show real-time unread counts"
+        "Active — unread counts and live Spotify/YouTube Music album art enabled"
       } else {
-        "Tap to grant Notification Access for real-time app badges"
+        "Tap to grant Notification Access for badges and live album art"
       },
       onClick = onOpenNotificationSettings,
       tag = "settings_notification_access_button",
+    )
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    SettingsActionCard(
+      icon = Icons.Filled.PhotoLibrary,
+      title = "live gallery photos",
+      subtitle = "Add your own photos or set a pinned live tile preview",
+      onClick = onOpenGalleryViewer,
+      tag = "settings_gallery_photos_button",
     )
 
     Spacer(modifier = Modifier.height(10.dp))
@@ -316,6 +329,16 @@ fun MetroSettingsScreen(
       },
       onClick = onOpenDefaultLauncherSettings,
       tag = "settings_default_home_button",
+    )
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    SettingsActionCard(
+      icon = Icons.Filled.Slideshow,
+      title = "welcome tour",
+      subtitle = "Replay the MetroTile setup & theme walkthrough",
+      onClick = onReplayOnboarding,
+      tag = "settings_replay_onboarding_button",
     )
 
     Spacer(modifier = Modifier.height(10.dp))

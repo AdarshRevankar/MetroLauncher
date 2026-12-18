@@ -6,12 +6,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.View
+import adrino.metro.model.AppCategory
 import adrino.metro.model.InstalledApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -48,11 +50,13 @@ class InstalledAppsRepository(private val context: Context) {
         val act = info.activityInfo.name
         val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
         val icon = runCatching { info.loadIcon(pm) }.getOrNull()
+        val category = resolveCategory(info.activityInfo.applicationInfo, pkg, label)
         InstalledApp(
           packageName = pkg,
           activityName = act,
           label = label,
           icon = icon,
+          category = category,
         )
       }
       .distinctBy { "${it.packageName}/${it.activityName}" }
@@ -62,6 +66,49 @@ class InstalledAppsRepository(private val context: Context) {
     _apps.value = loaded
     loaded
   }
+
+  private fun resolveCategory(
+    appInfo: ApplicationInfo?,
+    packageName: String,
+    label: String,
+  ): AppCategory {
+    if (appInfo != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      when (appInfo.category) {
+        ApplicationInfo.CATEGORY_AUDIO -> return AppCategory.MUSIC_AUDIO
+        ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> return AppCategory.VIDEO_PHOTO
+        ApplicationInfo.CATEGORY_SOCIAL -> return AppCategory.SOCIAL
+        ApplicationInfo.CATEGORY_GAME -> return AppCategory.GAMES
+        ApplicationInfo.CATEGORY_PRODUCTIVITY, ApplicationInfo.CATEGORY_NEWS -> return AppCategory.PRODUCTIVITY
+        ApplicationInfo.CATEGORY_MAPS -> return AppCategory.MAPS_TRAVEL
+        ApplicationInfo.CATEGORY_ACCESSIBILITY -> return AppCategory.TOOLS
+      }
+    }
+    @Suppress("DEPRECATION")
+    if (appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0) {
+      return AppCategory.GAMES
+    }
+
+    val haystack = "${packageName.lowercase()} ${label.lowercase()}"
+    return when {
+      haystack.containsAny("spotify", "music", "audio", "podcast", "sound", "radio", "tidal", "deezer", "pandora") ->
+        AppCategory.MUSIC_AUDIO
+      haystack.containsAny("whatsapp", "telegram", "signal", "discord", "slack", "messenger", "chat", "sms", "mms", "dialer", "phone", "contacts", "instagram", "twitter", "facebook", "threads", "snap") ->
+        AppCategory.SOCIAL
+      haystack.containsAny("youtube", "netflix", "video", "camera", "photos", "gallery", "vlc", "plex", "twitch", "tiktok") ->
+        AppCategory.VIDEO_PHOTO
+      haystack.containsAny("game", "play", "chess", "puzzle", "arcade") ->
+        AppCategory.GAMES
+      haystack.containsAny("maps", "uber", "lyft", "transit", "waze", "travel", "flight", "navigator", "gps") ->
+        AppCategory.MAPS_TRAVEL
+      haystack.containsAny("mail", "gmail", "outlook", "calendar", "notes", "keep", "docs", "sheets", "drive", "notion", "todo", "tasks", "office") ->
+        AppCategory.PRODUCTIVITY
+      haystack.containsAny("settings", "files", "clock", "alarm", "calc", "calculator", "browser", "chrome", "firefox", "weather", "terminal", "recorder") ->
+        AppCategory.TOOLS
+      else -> AppCategory.OTHER
+    }
+  }
+
+  private fun String.containsAny(vararg tokens: String): Boolean = tokens.any { this.contains(it) }
 
   fun observePackageChanges(): Flow<Unit> = callbackFlow {
     val receiver = object : BroadcastReceiver() {
@@ -92,29 +139,23 @@ class InstalledAppsRepository(private val context: Context) {
     launchBounds: Rect? = null,
   ): Boolean {
     return runCatching {
+      val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
+        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+        Intent.FLAG_ACTIVITY_NO_ANIMATION
       val intent = if (!activityName.isNullOrBlank()) {
         Intent(Intent.ACTION_MAIN).apply {
           addCategory(Intent.CATEGORY_LAUNCHER)
           component = ComponentName(packageName, activityName)
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+          flags = launchFlags
         }
       } else {
         context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+          flags = launchFlags
         }
       }
       if (intent != null) {
-        val optionsBundle = if (sourceView != null && launchBounds != null) {
-          ActivityOptions.makeClipRevealAnimation(
-            sourceView,
-            launchBounds.left,
-            launchBounds.top,
-            launchBounds.width().coerceAtLeast(1),
-            launchBounds.height().coerceAtLeast(1),
-          ).toBundle()
-        } else {
-          null
-        }
+        // Suppress system enter/exit window animation so MetroTile's expanding tile zoom is cleanly visible
+        val optionsBundle = ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
         context.startActivity(intent, optionsBundle)
         true
       } else {

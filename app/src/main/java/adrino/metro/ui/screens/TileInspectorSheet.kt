@@ -60,6 +60,7 @@ fun TileInspectorScreen(
     useMonochromeIcon: Boolean,
     enableLiveFlip: Boolean,
   ) -> Unit,
+  onOpenGalleryEditor: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   BackHandler(onBack = onDismiss)
@@ -326,6 +327,26 @@ fun TileInspectorScreen(
           checked = enableLive,
           onCheckedChange = { enableLive = it },
           modifier = Modifier.testTag("inspector_live_switch"),
+        )
+      }
+    }
+
+    if (tile.tileKind == TileKind.LIVE_GALLERY) {
+      Spacer(modifier = Modifier.height(14.dp))
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .border(1.5.dp, MaterialTheme.colorScheme.primary)
+          .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+          .clickable(onClick = onOpenGalleryEditor)
+          .testTag("inspector_open_gallery_button"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "add photos & pick live preview",
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onBackground,
         )
       }
     }

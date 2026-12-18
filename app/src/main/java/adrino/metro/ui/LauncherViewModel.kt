@@ -4,7 +4,10 @@ import android.app.Application
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.View
@@ -32,6 +35,8 @@ import adrino.metro.model.StorageTelemetry
 import adrino.metro.model.ThemePreferences
 import adrino.metro.model.TileKind
 import adrino.metro.model.TileSize
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,9 +59,11 @@ data class LauncherOverlayState(
   val isGalleryViewerOpen: Boolean = false,
   val selectedGalleryIndex: Int = 0,
   val isSettingsOpen: Boolean = false,
+  val isOnboardingForced: Boolean = false,
   val isNotificationAccessEnabled: Boolean = false,
   val isDefaultLauncher: Boolean = false,
   val availableIconPacks: List<IconPackInfo> = emptyList(),
+  val recentLaunchedPackages: List<String> = emptyList(),
 )
 
 data class LauncherUiState(
@@ -87,7 +94,7 @@ private data class TelemetryBundle(
 )
 
 private data class TickerBundle(
-  val galleryIndex: Int,
+  val tick: Int,
   val flipCycle: Int,
 )
 
@@ -107,11 +114,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     )
   )
 
+  private val manualGalleryIndex = MutableStateFlow<Int?>(null)
+  private var manualHoldUntilMs: Long = 0L
+
   private val tickerFlow = flow {
     var tick = 0
     while (true) {
-      val galleryIdx = tick % telemetryRepo.galleryPresets.size
-      emit(TickerBundle(galleryIndex = galleryIdx, flipCycle = tick))
+      if (manualGalleryIndex.value != null && System.currentTimeMillis() > manualHoldUntilMs) {
+        manualGalleryIndex.value = null
+      }
+      emit(TickerBundle(tick = tick, flipCycle = tick))
       delay(4500L)
       tick++
     }
@@ -150,15 +162,49 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  private val tickerWithManualFlow = combine(
+    tickerFlow,
+    manualGalleryIndex,
+  ) { ticker, manual ->
+    ticker to manual
+  }
+
   val uiState: StateFlow<LauncherUiState> = combine(
     tileRepo.pinnedTiles,
     resolvedAppsFlow,
     themeRepo.preferences,
     telemetryFlow,
-    combine(tickerFlow, overlayState) { ticker, overlay -> ticker to overlay },
-  ) { tiles, apps, prefs, telemetry, (ticker, overlay) ->
+    combine(tickerWithManualFlow, overlayState) { t, o -> t to o },
+  ) { tiles, apps, prefs, telemetry, (tickerPair, overlay) ->
+    val (ticker, manualIdx) = tickerPair
     val byPkg = apps.associateBy { it.packageName }
     val pinnedPkgs = tiles.mapNotNull { it.packageName }.toSet()
+
+    val customSlides = prefs.customGalleryPaths.mapIndexedNotNull { idx, path ->
+      val f = File(path)
+      if (f.exists()) {
+        GalleryPreset(
+          id = "custom_${f.name}",
+          title = "personal photo ${idx + 1}",
+          location = "Device Gallery",
+          drawableRes = null,
+          customFilePath = path,
+        )
+      } else {
+        null
+      }
+    }
+    val allSlides = customSlides + telemetryRepo.galleryPresets
+    val pinnedSlideIndex = prefs.pinnedGallerySlideId?.let { pinnedId ->
+      allSlides.indexOfFirst { it.id == pinnedId }.takeIf { it >= 0 }
+    }
+    val resolvedGalleryIndex = when {
+      allSlides.isEmpty() -> 0
+      manualIdx != null -> ((manualIdx % allSlides.size) + allSlides.size) % allSlides.size
+      pinnedSlideIndex != null -> pinnedSlideIndex
+      else -> ticker.tick % allSlides.size
+    }
+
     LauncherUiState(
       isLoading = false,
       pinnedTiles = tiles,
@@ -172,8 +218,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       network = telemetry.network,
       storage = telemetry.storage,
       notificationsByPackage = telemetry.notifications,
-      galleryPresets = telemetryRepo.galleryPresets,
-      currentGalleryIndex = ticker.galleryIndex,
+      galleryPresets = allSlides,
+      currentGalleryIndex = resolvedGalleryIndex,
       liveFlipCycle = ticker.flipCycle,
       overlay = overlay,
     )
@@ -220,6 +266,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  private fun recordRecentLaunch(packageName: String) {
+    overlayState.update { state ->
+      val next = (listOf(packageName) + state.recentLaunchedPackages.filterNot { it == packageName }).take(8)
+      state.copy(recentLaunchedPackages = next)
+    }
+  }
+
   fun onTileTapped(
     tile: PinnedTileEntity,
     sourceView: View? = null,
@@ -232,7 +285,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     when (tile.tileKind) {
       TileKind.APP -> {
         val pkg = tile.packageName ?: return
-        appsRepo.launchApp(pkg, tile.activityName, sourceView, launchBounds)
+        if (appsRepo.launchApp(pkg, tile.activityName, sourceView, launchBounds)) {
+          recordRecentLaunch(pkg)
+        }
       }
       TileKind.LIVE_GALLERY -> {
         overlayState.update {
@@ -245,7 +300,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
       TileKind.CLOCK_CALENDAR -> {
         val clockIntent = Intent(Intent.ACTION_MAIN).apply {
           addCategory(Intent.CATEGORY_APP_CALENDAR)
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
         }
         val launched = runCatching {
           getApplication<Application>().startActivity(clockIntent)
@@ -253,14 +308,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }.getOrDefault(false)
         if (!launched) {
           val alarmIntent = Intent("android.intent.action.SHOW_ALARMS").apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
           }
           runCatching { getApplication<Application>().startActivity(alarmIntent) }
         }
       }
       TileKind.SYSTEM_STATS -> {
         val intent = Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).apply {
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
         }
         val launched = runCatching {
           getApplication<Application>().startActivity(intent)
@@ -285,6 +340,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
   fun cycleTileSize(tile: PinnedTileEntity) {
     viewModelScope.launch {
       tileRepo.updateTile(tile.copy(tileSize = tile.tileSize.next()))
+    }
+  }
+
+  fun setTileSize(tileId: Long, size: TileSize) {
+    viewModelScope.launch {
+      tileRepo.setTileSize(tileId, size)
+    }
+  }
+
+  fun compactTileGrid() {
+    viewModelScope.launch {
+      tileRepo.compactGrid()
     }
   }
 
@@ -352,7 +419,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     sourceView: View? = null,
     launchBounds: Rect? = null,
   ) {
-    appsRepo.launchApp(app.packageName, app.activityName, sourceView, launchBounds)
+    if (appsRepo.launchApp(app.packageName, app.activityName, sourceView, launchBounds)) {
+      recordRecentLaunch(app.packageName)
+    }
   }
 
   fun openAppInfo(packageName: String) {
@@ -375,17 +444,85 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     overlayState.update { it.copy(isJumpGridVisible = false) }
   }
 
-  fun openGalleryViewer(index: Int) {
-    overlayState.update {
-      it.copy(
-        isGalleryViewerOpen = true,
-        selectedGalleryIndex = index.coerceIn(0, (telemetryRepo.galleryPresets.size - 1).coerceAtLeast(0)),
-      )
+  fun stepGalleryPreview(delta: Int) {
+    val count = uiState.value.galleryPresets.size
+    if (count <= 1) return
+    val base = manualGalleryIndex.value ?: uiState.value.currentGalleryIndex
+    val next = (((base + delta) % count) + count) % count
+    manualHoldUntilMs = System.currentTimeMillis() + 14_000L
+    manualGalleryIndex.value = next
+    viewModelScope.launch {
+      if (uiState.value.themePreferences.pinnedGallerySlideId != null) {
+        themeRepo.setPinnedGallerySlideId(uiState.value.galleryPresets[next].id)
+      }
     }
   }
 
-  fun selectGallerySlide(index: Int) {
-    overlayState.update { it.copy(selectedGalleryIndex = index) }
+  fun setPinnedGallerySlide(slideId: String?) {
+    manualGalleryIndex.value = null
+    viewModelScope.launch {
+      themeRepo.setPinnedGallerySlideId(slideId)
+    }
+  }
+
+  fun importGalleryPhotos(uris: List<Uri>) {
+    if (uris.isEmpty()) return
+    val app = getApplication<Application>()
+    viewModelScope.launch(Dispatchers.IO) {
+      val galleryDir = File(app.filesDir, "gallery").apply { mkdirs() }
+      val savedPaths = mutableListOf<String>()
+      uris.take(8).forEachIndexed { index, uri ->
+        runCatching {
+          val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+          app.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+          }
+          val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight).coerceAtLeast(1)
+          var sampleSize = 1
+          while (maxDim / sampleSize > 1080) {
+            sampleSize *= 2
+          }
+          val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+          val decoded = app.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+          }
+          if (decoded != null) {
+            val outFile = File(galleryDir, "metro_${System.currentTimeMillis()}_$index.jpg")
+            FileOutputStream(outFile).use { fos ->
+              decoded.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+            }
+            decoded.recycle()
+            savedPaths += outFile.absolutePath
+          }
+        }
+      }
+      if (savedPaths.isNotEmpty()) {
+        themeRepo.addCustomGalleryPaths(savedPaths)
+        manualHoldUntilMs = System.currentTimeMillis() + 12_000L
+        manualGalleryIndex.value = 0
+      }
+    }
+  }
+
+  fun removeCustomGalleryPhoto(path: String) {
+    viewModelScope.launch(Dispatchers.IO) {
+      runCatching { File(path).delete() }
+      themeRepo.removeCustomGalleryPath(path)
+      val pinned = uiState.value.themePreferences.pinnedGallerySlideId
+      if (pinned != null && pinned == "custom_${File(path).name}") {
+        themeRepo.setPinnedGallerySlideId(null)
+      }
+    }
+  }
+
+  fun openGalleryViewer(index: Int) {
+    val count = uiState.value.galleryPresets.size
+    overlayState.update {
+      it.copy(
+        isGalleryViewerOpen = true,
+        selectedGalleryIndex = index.coerceIn(0, (count - 1).coerceAtLeast(0)),
+      )
+    }
   }
 
   fun closeGalleryViewer() {
@@ -451,6 +588,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch {
       themeRepo.markDefaultLauncherPrompted()
     }
+  }
+
+  fun completeOnboarding() {
+    overlayState.update { it.copy(isOnboardingForced = false) }
+    viewModelScope.launch {
+      themeRepo.setOnboardingCompleted(true)
+    }
+  }
+
+  fun reopenOnboarding() {
+    overlayState.update { it.copy(isSettingsOpen = false, isOnboardingForced = true) }
   }
 
   private fun isAppDefaultLauncher(app: Application): Boolean {

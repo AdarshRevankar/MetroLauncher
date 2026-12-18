@@ -78,17 +78,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import adrino.metro.data.local.PinnedTileEntity
-import adrino.metro.model.ActiveNotificationSummary
-import adrino.metro.model.BatteryTelemetry
-import adrino.metro.model.ClockSnapshot
-import adrino.metro.model.GalleryPreset
-import adrino.metro.model.InstalledApp
-import adrino.metro.model.MediaPlaybackSummary
-import adrino.metro.model.NetworkTelemetry
-import adrino.metro.model.StorageTelemetry
-import adrino.metro.model.TileKind
-import adrino.metro.model.TileSize
+import adrino.metro.domain.model.ActiveNotificationSummary
+import adrino.metro.domain.model.BatteryTelemetry
+import adrino.metro.domain.model.ClockSnapshot
+import adrino.metro.domain.model.GalleryPreset
+import adrino.metro.domain.model.InstalledApp
+import adrino.metro.domain.model.MediaPlaybackSummary
+import adrino.metro.domain.model.NetworkTelemetry
+import adrino.metro.domain.model.PinnedTile
+import adrino.metro.domain.model.StorageTelemetry
+import adrino.metro.domain.model.TileKind
+import adrino.metro.domain.model.TileSize
 import adrino.metro.ui.theme.MetroPureWhite
 
 @Composable
@@ -113,7 +113,7 @@ fun rememberDrawableImageBitmap(drawable: Drawable?, sizePx: Int = 128): ImageBi
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MetroTileCard(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   appInfo: InstalledApp?,
   notification: ActiveNotificationSummary?,
   clock: ClockSnapshot,
@@ -214,7 +214,7 @@ fun MetroTileCard(
 
 @Composable
 private fun LiveGalleryTileContent(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   presets: List<GalleryPreset>,
   currentIndex: Int,
   isPinnedSlide: Boolean,
@@ -422,7 +422,7 @@ private fun LiveGalleryTileContent(
 
 @Composable
 private fun ClockCalendarLiveTileContent(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   clock: ClockSnapshot,
   liveFlipCycle: Int,
   showSmallLabels: Boolean,
@@ -558,7 +558,7 @@ private fun ClockCalendarLiveTileContent(
 
 @Composable
 private fun SystemStatsLiveTileContent(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   battery: BatteryTelemetry,
   network: NetworkTelemetry,
   storage: StorageTelemetry,
@@ -678,7 +678,7 @@ private fun SystemStatsLiveTileContent(
 
 @Composable
 private fun SettingsTileContent(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   showSmallLabels: Boolean,
 ) {
   Box(
@@ -702,7 +702,7 @@ private fun SettingsTileContent(
 
 @Composable
 private fun AppLiveTileContent(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   appInfo: InstalledApp?,
   notification: ActiveNotificationSummary?,
   liveFlipCycle: Int,
@@ -825,7 +825,7 @@ private fun AppLiveTileContent(
 
 @Composable
 private fun MediaAlbumArtTileContent(
-  tile: PinnedTileEntity,
+  tile: PinnedTile,
   media: MediaPlaybackSummary,
   liveFlipCycle: Int,
   tileColor: Color,

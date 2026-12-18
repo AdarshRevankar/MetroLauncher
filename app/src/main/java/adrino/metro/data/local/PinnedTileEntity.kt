@@ -2,8 +2,8 @@ package adrino.metro.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import adrino.metro.model.TileKind
-import adrino.metro.model.TileSize
+import adrino.metro.domain.model.TileKind
+import adrino.metro.domain.model.TileSize
 
 @Entity(tableName = "pinned_tiles")
 data class PinnedTileEntity(

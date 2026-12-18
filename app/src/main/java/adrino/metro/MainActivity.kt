@@ -2,7 +2,7 @@ package adrino.metro
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Rect as AndroidRect
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -41,41 +41,43 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import adrino.metro.model.MetroThemeMode
-import adrino.metro.model.TileKind
-import adrino.metro.ui.LauncherUiState
-import adrino.metro.ui.LauncherViewModel
+import adrino.metro.di.AppContainer
+import adrino.metro.di.LauncherViewModelFactory
+import adrino.metro.domain.model.MetroThemeMode
+import adrino.metro.domain.model.TileKind
 import adrino.metro.ui.components.MetroEaseOut
 import adrino.metro.ui.components.MetroTileExpandLaunchOverlay
 import adrino.metro.ui.components.MetroTranslucentBackdrop
 import adrino.metro.ui.components.TileLaunchTransitionPayload
-import adrino.metro.ui.screens.AllAppsScreen
-import adrino.metro.ui.screens.GalleryViewerScreen
-import adrino.metro.ui.screens.MetroOnboardingScreen
-import adrino.metro.ui.screens.MetroSettingsScreen
-import adrino.metro.ui.screens.StartScreen
-import adrino.metro.ui.screens.TileInspectorScreen
+import adrino.metro.ui.feature.allapps.AllAppsScreen
+import adrino.metro.ui.feature.gallery.GalleryViewerScreen
+import adrino.metro.ui.feature.inspector.TileInspectorScreen
+import adrino.metro.ui.feature.onboarding.MetroOnboardingScreen
+import adrino.metro.ui.feature.settings.MetroSettingsScreen
+import adrino.metro.ui.feature.start.StartScreen
+import adrino.metro.ui.state.LauncherUiState
 import adrino.metro.ui.theme.MetroLauncherTheme
-import kotlin.math.roundToInt
+import adrino.metro.ui.viewmodel.LauncherViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    val container = (application as MetroApplication).appContainer
+    val viewModelFactory = LauncherViewModelFactory(container)
+
     setContent {
-      val viewModel: LauncherViewModel = viewModel()
+      val viewModel: LauncherViewModel = viewModel(factory = viewModelFactory)
       val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
       val isLight = uiState.themePreferences.isLightTheme
@@ -109,20 +111,14 @@ class MainActivity : ComponentActivity() {
         MetroLauncherRoot(
           uiState = uiState,
           viewModel = viewModel,
+          container = container,
         )
       }
     }
   }
 }
 
-private fun Rect.toAndroidRect(): AndroidRect = AndroidRect(
-  left.roundToInt(),
-  top.roundToInt(),
-  right.roundToInt(),
-  bottom.roundToInt(),
-)
-
-private fun drawableToImageBitmap(drawable: android.graphics.drawable.Drawable?): ImageBitmap? {
+private fun drawableToImageBitmap(drawable: Drawable?): ImageBitmap? {
   if (drawable == null) return null
   return runCatching {
     val w = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceIn(48, 128) ?: 128
@@ -139,11 +135,11 @@ private fun drawableToImageBitmap(drawable: android.graphics.drawable.Drawable?)
 private fun MetroLauncherRoot(
   uiState: LauncherUiState,
   viewModel: LauncherViewModel,
+  container: AppContainer,
 ) {
   val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
   val coroutineScope = rememberCoroutineScope()
   val context = LocalContext.current
-  val rootView = LocalView.current
   var activeLaunchPayload by remember { mutableStateOf<TileLaunchTransitionPayload?>(null) }
 
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -164,7 +160,7 @@ private fun MetroLauncherRoot(
   }
 
   fun launchDefaultLauncherPicker() {
-    val intent = viewModel.createDefaultLauncherRequestIntent()
+    val intent = container.androidSystemNavigator.createDefaultLauncherRequestIntent()
     val launched = runCatching {
       defaultLauncherRequester.launch(intent)
       true
@@ -241,9 +237,7 @@ private fun MetroLauncherRoot(
                 albumArtBitmap = mediaArt,
                 fallbackIcon = fallbackIcon,
                 isExternalApp = isExternal,
-                onCommitLaunch = {
-                  viewModel.onTileTapped(tile, rootView, bounds.toAndroidRect())
-                },
+                onCommitLaunch = { viewModel.onTileTapped(tile) },
               )
             }
           },
@@ -270,6 +264,7 @@ private fun MetroLauncherRoot(
           searchQuery = uiState.overlay.appSearchQuery,
           isJumpGridVisible = uiState.overlay.isJumpGridVisible,
           isTranslucentMode = isTranslucent,
+          groupAppsUseCase = container.groupAppsUseCase,
           onSearchQueryChange = viewModel::updateSearchQuery,
           onShowJumpGrid = viewModel::showJumpGrid,
           onHideJumpGrid = viewModel::hideJumpGrid,
@@ -285,14 +280,10 @@ private fun MetroLauncherRoot(
               albumArtBitmap = mediaArt,
               fallbackIcon = Icons.Filled.Apps,
               isExternalApp = true,
-              onCommitLaunch = {
-                viewModel.launchApp(app, rootView, bounds.toAndroidRect())
-              },
+              onCommitLaunch = { viewModel.launchApp(app) },
             )
           },
-          onPinApp = { app, size ->
-            viewModel.pinApp(app, size)
-          },
+          onPinApp = { app, size -> viewModel.pinApp(app, size) },
           onUnpinApp = viewModel::unpinApp,
           onOpenAppInfo = viewModel::openAppInfo,
           onUninstallApp = viewModel::requestUninstall,
@@ -303,7 +294,6 @@ private fun MetroLauncherRoot(
       }
     }
 
-    // Tile Customization Inspector Overlay (WP zoom + turnstile transition)
     val inspectingTile = uiState.pinnedTiles.find { it.id == uiState.overlay.inspectingTileId }
     AnimatedVisibility(
       visible = inspectingTile != null,
@@ -336,7 +326,6 @@ private fun MetroLauncherRoot(
       }
     }
 
-    // Full-Screen Live Gallery Viewer Overlay (with Photo Picker & Live Preview Pinning)
     AnimatedVisibility(
       visible = uiState.overlay.isGalleryViewerOpen,
       enter = scaleIn(initialScale = 0.91f, animationSpec = tween(240, easing = MetroEaseOut)) + fadeIn(tween(220)),
@@ -353,7 +342,6 @@ private fun MetroLauncherRoot(
       )
     }
 
-    // Metro Theme & Launcher Settings Overlay
     AnimatedVisibility(
       visible = uiState.overlay.isSettingsOpen,
       enter = scaleIn(initialScale = 0.90f, animationSpec = tween(240, easing = MetroEaseOut)) +
@@ -384,7 +372,6 @@ private fun MetroLauncherRoot(
       )
     }
 
-    // Big-Font Windows Phone Onboarding Journey (First Install + Replayable)
     AnimatedVisibility(
       visible = showOnboarding,
       enter = fadeIn(tween(280)),
@@ -402,7 +389,6 @@ private fun MetroLauncherRoot(
       )
     }
 
-    // Windows Phone Tile-Expanding Launch Animation Overlay
     activeLaunchPayload?.let { payload ->
       MetroTileExpandLaunchOverlay(
         payload = payload,

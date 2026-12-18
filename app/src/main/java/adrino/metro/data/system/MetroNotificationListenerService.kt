@@ -14,8 +14,8 @@ import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
-import adrino.metro.model.ActiveNotificationSummary
-import adrino.metro.model.MediaPlaybackSummary
+import adrino.metro.domain.model.ActiveNotificationSummary
+import adrino.metro.domain.model.MediaPlaybackSummary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

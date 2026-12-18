@@ -8,8 +8,8 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import adrino.metro.model.TileKind
-import adrino.metro.model.TileSize
+import adrino.metro.domain.model.TileKind
+import adrino.metro.domain.model.TileSize
 
 class MetroTypeConverters {
   @TypeConverter fun fromTileKind(kind: TileKind): String = kind.name

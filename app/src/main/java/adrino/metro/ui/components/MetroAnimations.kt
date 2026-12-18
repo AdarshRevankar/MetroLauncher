@@ -54,7 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import adrino.metro.model.GalleryPreset
+import adrino.metro.domain.model.GalleryPreset
 import adrino.metro.ui.theme.MetroPureWhite
 import kotlin.math.abs
 import kotlin.math.roundToInt
